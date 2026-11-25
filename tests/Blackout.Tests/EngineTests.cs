@@ -322,6 +322,13 @@ public partial class ArchitectureTests
     [GeneratedRegex(@"\.(SaveChanges(Async)?|CommitAsync\(\)|BeginTransaction(Async)?|ExecuteSql\w*|ExecuteUpdate\w*|ExecuteDelete\w*)\b(?!\(db)")]
     private static partial Regex Forbidden();
 
+    [Fact]
+    public void Checked_in_TypeScript_schema_matches_the_engine()
+    {
+        var file = Path.Combine(Root(), "web", "src", "app", "engine", "schema.generated.ts");
+        Assert.Equal(Blackout.Cli.TypeScriptSchema.Generate(), File.ReadAllText(file).ReplaceLineEndings("\n"));
+    }
+
     private static string Root()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

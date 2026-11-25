@@ -10,6 +10,7 @@ const string Usage = """
     blackout run     [scenario] [protections 0-F] [seed] [crash-point ...]   one run, with its log
     blackout explore [scenario] [protections 0-F] [seed] [--pairs]           every crash point
     blackout matrix  [--pairs]                                               all 16 configurations x scenarios
+    blackout types                                                           TypeScript schema
 
     protections are a bit mask: 1 Transaction, 2 Retry, 4 Idempotency, 8 Outbox
     """;
@@ -26,6 +27,9 @@ try
             return 0;
         case "explore":
             ExploreOne();
+            return 0;
+        case "types":
+            Console.Write(Blackout.Cli.TypeScriptSchema.Generate());
             return 0;
         case "matrix":
             Matrix();

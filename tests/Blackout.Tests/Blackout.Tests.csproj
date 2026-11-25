@@ -7,5 +7,6 @@
     <PackageReference Include="xunit.v3.mtp-v2" />
     <ProjectReference Include="../../src/Blackout.Checkout/Blackout.Checkout.csproj" />
     <ProjectReference Include="../../src/Blackout.Data.Sqlite/Blackout.Data.Sqlite.csproj" />
+    <ProjectReference Include="../../src/Blackout.Cli/Blackout.Cli.csproj" />
   </ItemGroup>
 </Project>

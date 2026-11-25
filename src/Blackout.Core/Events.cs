@@ -82,6 +82,8 @@ public sealed class EventLog(string runId, SimClock clock)
         return sb.ToString();
     }
 
+    public JsonArray ToJsonArray() => new([.. _events.Select(e => (JsonNode)ToJson(e))]);
+
     private static JsonObject ToJson(SimEvent e)
     {
         var o = new JsonObject

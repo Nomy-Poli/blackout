@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <WasmBuildNative>true</WasmBuildNative>
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>true</PublishTrimmed>
+    <DebugType>none</DebugType>
+    <!-- otherwise the linker embeds local build paths -->
+    <TrimmerRemoveSymbols>true</TrimmerRemoveSymbols>
+    <!-- EF Core trim warnings and SQLite's varargs import: see docs/adr/0001-wasm-sqlite.md -->
+    <NoWarn>$(NoWarn);IL2026;IL2104;WASM0001;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Blackout.Checkout/Blackout.Checkout.csproj" />
+    <ProjectReference Include="../Blackout.Data.Sqlite/Blackout.Data.Sqlite.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- EF finds these through reflection -->
+    <TrimmerRootAssembly Include="Microsoft.EntityFrameworkCore" />
+    <TrimmerRootAssembly Include="Microsoft.EntityFrameworkCore.Relational" />
+    <TrimmerRootAssembly Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <TrimmerRootAssembly Include="Microsoft.EntityFrameworkCore.Abstractions" />
+    <TrimmerRootAssembly Include="Blackout.Data" />
+    <TrimmerRootAssembly Include="Blackout.Data.Sqlite" />
+    <TrimmerRootAssembly Include="Blackout.Checkout" />
+    <TrimmerRootAssembly Include="Blackout.Wasm" />
+  </ItemGroup>
+</Project>

@@ -258,6 +258,13 @@
           "xunit.v3.runner.common": "[4.0.3]"
         }
       },
+      "blackout": {
+        "type": "Project",
+        "dependencies": {
+          "Blackout.Checkout": "[1.0.0, )",
+          "Blackout.Data.Sqlite": "[1.0.0, )"
+        }
+      },
       "blackout.checkout": {
         "type": "Project",
         "dependencies": {
