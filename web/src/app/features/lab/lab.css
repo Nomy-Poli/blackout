@@ -1,0 +1,256 @@
+:host {
+  display: block;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+h3 {
+  margin: 12px 0 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+.tagline {
+  margin: 0;
+  color: var(--muted);
+  flex: 1;
+}
+.tag {
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 2px 10px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.notice {
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 8px 16px;
+  margin-top: 12px;
+}
+.notice progress {
+  width: 100%;
+}
+.failed {
+  border: 1px solid var(--red);
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 16px 0;
+}
+.controls > label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  min-width: 0;
+  max-width: 100%;
+}
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 6px 12px;
+}
+legend {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+button,
+select {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 40px;
+  max-width: 100%;
+}
+button:not(:disabled) {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.45;
+}
+.kill {
+  background: #b3192b;
+  border-color: var(--red);
+  color: #fff;
+  font-weight: 700;
+}
+kbd {
+  font-size: 0.75em;
+  opacity: 0.8;
+}
+.world {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 12px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+  transition: opacity 0.3s;
+}
+.app {
+  border-color: var(--live);
+}
+.app.off {
+  border-color: var(--line);
+  opacity: 0.6;
+}
+.app .power {
+  color: var(--live);
+  margin: 0;
+}
+.app.off .power {
+  color: var(--red);
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.card li {
+  font-size: 0.78rem;
+  border-left: 3px solid;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+.memory {
+  border-color: var(--live) !important;
+}
+.pending {
+  border-color: var(--pending) !important;
+  border-left-style: dashed !important;
+}
+.durable {
+  border-color: var(--durable) !important;
+}
+.none {
+  border-color: transparent !important;
+  color: var(--muted);
+}
+.count {
+  font-size: 1.2rem;
+  margin: 0 0 12px;
+}
+small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.timeline {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  align-items: center;
+  margin: 16px 0;
+}
+.track {
+  position: relative;
+  padding-top: 14px;
+}
+.track input {
+  width: 100%;
+  margin: 0;
+  height: 28px;
+  accent-color: var(--live);
+}
+.marks {
+  position: absolute;
+  inset: 0 8px auto;
+  height: 12px;
+}
+.marks i {
+  position: absolute;
+  width: 2px;
+  height: 8px;
+  background: var(--muted);
+}
+.marks i.crash {
+  background: var(--red);
+  width: 4px;
+  height: 12px;
+}
+.now {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  min-height: 1.4em;
+  overflow-wrap: anywhere;
+}
+.verdict {
+  min-height: 120px;
+}
+.v {
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+.Green {
+  color: var(--green);
+}
+.Orange {
+  color: var(--orange);
+}
+.Red {
+  color: var(--red);
+}
+.Inconclusive,
+.fine {
+  color: var(--muted);
+}
+.fine {
+  font-size: 0.8rem;
+}
+.link {
+  border: 0;
+  background: none;
+  color: var(--durable);
+  text-decoration: underline;
+  min-height: 28px;
+  padding: 0 6px;
+}
+@media (max-width: 720px) {
+  .world {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}

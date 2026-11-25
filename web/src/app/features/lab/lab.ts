@@ -1,0 +1,242 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
+import { EngineClient } from '../../engine/engine-client';
+import { EMPTY_STATE, LogPlayer, describe } from '../../engine/log-state';
+import { PROTECTION } from '../../engine/schema.generated';
+import type { RunReport, RunRequest, Scenario, SimEvent } from '../../engine/schema.generated';
+
+const STEP_MS = 130;
+
+const VERDICTS = {
+  Green: { icon: '✓', text: 'Everything adds up' },
+  Orange: { icon: '!', text: 'Money is safe, a customer would notice' },
+  Red: { icon: '✕', text: 'A rule was broken' },
+  Inconclusive: { icon: '?', text: 'Could not be decided' },
+} as const;
+
+const SCENARIOS: readonly { id: Scenario; name: string }[] = [
+  { id: 'HappyCheckout', name: 'Happy checkout' },
+  { id: 'LastItem', name: 'Last item, two clients' },
+  { id: 'PaymentDeclined', name: 'Payment declined' },
+  { id: 'LostReply', name: 'Lost payment reply' },
+];
+
+const isMark = (e: SimEvent) =>
+  e.type !== 'db.sql' && e.type !== 'db.memory' && e.type !== 'step.reached';
+
+@Component({
+  selector: 'bl-lab',
+  templateUrl: './lab.html',
+  styleUrl: './lab.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown)': 'onKey($event)' },
+})
+export class Lab {
+  protected readonly engine = inject(EngineClient);
+  protected readonly scenarios = SCENARIOS;
+  protected readonly switches = [
+    {
+      bit: PROTECTION.Transaction,
+      name: 'Transaction',
+      hint: 'Stock and order succeed or fail together',
+    },
+    { bit: PROTECTION.Retry, name: 'Retry', hint: 'The client asks again when nobody answers' },
+    { bit: PROTECTION.Idempotency, name: 'Idempotency key', hint: 'The same intent is recognised' },
+    {
+      bit: PROTECTION.Outbox,
+      name: 'Outbox',
+      hint: 'Accept durably, work later. Always uses its own transaction',
+    },
+  ];
+
+  protected readonly scenario = signal<Scenario>('HappyCheckout');
+  protected readonly protections = signal(0);
+  protected readonly crashPlan = signal<readonly string[]>([]);
+  protected readonly report = signal<RunReport | undefined>(undefined);
+  protected readonly ms = signal(0);
+  protected readonly seq = signal(0);
+  protected readonly playing = signal(false);
+  protected readonly error = signal('');
+
+  private readonly player = computed(() => new LogPlayer(this.report()?.events ?? []));
+  protected readonly last = computed(() => Math.max(0, this.player().events.length - 1));
+  protected readonly event = computed<SimEvent | undefined>(() => this.player().events[this.seq()]);
+  protected readonly state = computed(() =>
+    this.report() ? this.player().at(this.seq()) : EMPTY_STATE,
+  );
+  protected readonly marks = computed(() => this.player().events.filter(isMark));
+  protected readonly durable = computed(() =>
+    [...this.state().durable].sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+  protected readonly pendingRows = computed(() => [...this.state().uncommitted.values()].flat());
+  protected readonly memoryRows = computed(() => [...this.state().inMemory.values()].flat());
+  protected readonly atEnd = computed(() => !!this.report() && this.seq() >= this.last());
+  protected readonly verdict = computed(() => {
+    const r = this.report();
+    return r
+      ? { name: r.verdict, ...VERDICTS[r.verdict], findings: [...r.violations, ...r.defects] }
+      : undefined;
+  });
+  protected readonly crashSeq = computed(
+    () => this.report()?.events.find((e) => e.type === 'app.crash')?.seq,
+  );
+  protected readonly canKill = computed(
+    () => this.nextPoint() !== undefined && this.state().appIsUp,
+  );
+  protected readonly percent = computed(() => {
+    const s = this.engine.status();
+    return s.state === 'loading' && s.total > 0 ? Math.round((100 * s.loaded) / s.total) : 0;
+  });
+
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private generation = 0;
+
+  constructor() {
+    effect(() => {
+      if (this.engine.status().state === 'ready') untracked(() => void this.rerun({ play: true }));
+    });
+    inject(DestroyRef).onDestroy(() => this.pause());
+    // The e2e suite compares this reducer with the C# one through these hooks.
+    Object.assign(globalThis, {
+      blackoutTest: {
+        engineStates: (r: RunRequest) => this.engine.describeStates(r),
+        uiStates: async (r: RunRequest) => {
+          const { report } = await this.engine.run(r);
+          const player = new LogPlayer(report.events);
+          return report.events.map((e) => describe(player.at(e.seq)));
+        },
+        run: async (r: RunRequest) => this.engine.run(r),
+      },
+    });
+  }
+
+  protected chooseScenario(value: string): void {
+    this.scenario.set(value as Scenario);
+    this.crashPlan.set([]);
+    void this.rerun({ play: true });
+  }
+
+  protected toggle(bit: number): void {
+    this.protections.update((p) => p ^ bit);
+    this.crashPlan.set([]);
+    void this.rerun({ play: true });
+  }
+
+  protected choosePoint(id: string): void {
+    this.crashPlan.set(id ? [id] : []);
+    void this.rerun({ play: false, to: 'crash' });
+  }
+
+  /** Cuts the power at the next point where that can happen. The run up to here is identical, so time does not jump. */
+  protected async kill(): Promise<void> {
+    const point = this.nextPoint();
+    if (!point) return;
+    const at = this.seq();
+    this.crashPlan.update((plan) => [...plan.slice(0, this.crashesSoFar(at)), point]);
+    await this.rerun({ play: true, from: at });
+  }
+
+  protected fixIt(): void {
+    this.protections.set(PROTECTION.Retry | PROTECTION.Idempotency | PROTECTION.Outbox);
+    this.crashPlan.set([]);
+    void this.rerun({ play: true });
+  }
+
+  protected rewind(): void {
+    this.pause();
+    this.seq.set(Math.max(0, (this.crashSeq() ?? 0) - 1));
+  }
+
+  protected seek(seq: number): void {
+    this.pause();
+    this.seq.set(Math.min(this.last(), Math.max(0, seq)));
+  }
+
+  protected playPause(): void {
+    if (this.playing()) this.pause();
+    else this.play();
+  }
+
+  protected isOn(bit: number): boolean {
+    return (this.protections() & bit) !== 0;
+  }
+
+  protected title(e: SimEvent): string {
+    return `${e.actor}: ${e.type}`;
+  }
+
+  protected row(value: object | null): string {
+    return value
+      ? Object.entries(value)
+          .map(([k, v]) => `${k} ${v}`)
+          .join(' · ')
+      : 'deleted';
+  }
+
+  protected onKey(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target as HTMLElement | null;
+    const control = t?.closest('input, select, button, textarea');
+    if (e.key === 'k' || e.key === 'K') void this.kill();
+    else if (e.key === 'r' || e.key === 'R') this.rewind();
+    else if (e.key === ' ' && !control) {
+      e.preventDefault();
+      this.playPause();
+    } else if (!control && e.key === 'ArrowRight') this.seek(this.seq() + 1);
+    else if (!control && e.key === 'ArrowLeft') this.seek(this.seq() - 1);
+  }
+
+  private crashesSoFar(seq: number): number {
+    return this.player().events.filter((e) => e.seq <= seq && e.type === 'app.crash').length;
+  }
+
+  private nextPoint(): string | undefined {
+    const next = this.player().events.find((e) => e.seq >= this.seq() && e.type === 'step.reached');
+    return next?.payload?.['point'] as string | undefined;
+  }
+
+  private async rerun(o: { play: boolean; from?: number; to?: 'crash' }): Promise<void> {
+    const mine = ++this.generation;
+    this.pause();
+    try {
+      const { report, ms } = await this.engine.run({
+        scenario: this.scenario(),
+        protections: this.protections(),
+        seed: 1,
+        crashPlan: [...this.crashPlan()],
+      });
+      if (mine !== this.generation) return;
+      this.error.set('');
+      this.ms.set(ms);
+      this.report.set(report);
+      this.seq.set(o.to === 'crash' ? (this.crashSeq() ?? 0) : (o.from ?? 0));
+      if (o.play) this.play();
+    } catch (e) {
+      if (mine === this.generation) this.error.set(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  private play(): void {
+    if (this.last() === 0) return;
+    if (this.atEnd()) this.seq.set(0);
+    this.pause();
+    this.playing.set(true);
+    this.timer = setInterval(() => {
+      if (this.seq() >= this.last()) this.pause();
+      else this.seq.update((s) => s + 1);
+    }, STEP_MS);
+  }
+
+  private pause(): void {
+    clearInterval(this.timer);
+    this.playing.set(false);
+  }
+}

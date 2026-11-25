@@ -1,0 +1,33 @@
+:root {
+  color-scheme: dark;
+  --bg: #070a12;
+  --surface: #0e1422;
+  --line: #263149;
+  --text: #e8edf7;
+  --muted: #8fa0bc;
+  --live: #ffc86b;
+  --durable: #54e0c7;
+  --pending: #8b7cff;
+  --red: #ff4d5e;
+  --green: #45e08a;
+  --orange: #ffa24b;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+}
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9em;
+}

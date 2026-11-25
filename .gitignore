@@ -8,3 +8,6 @@ dist/
 .env
 spikes/*/out/
 spikes/*/site/
+artifacts/
+test-results/
+playwright-report/

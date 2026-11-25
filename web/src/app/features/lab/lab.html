@@ -1,0 +1,163 @@
+<header>
+  <h1>Blackout</h1>
+  <p class="tagline">What if your server died right here?</p>
+  <span class="tag">{{ engine.label }}</span>
+</header>
+
+@if (engine.status(); as s) {
+  @if (s.state === 'loading') {
+    <section class="notice" aria-live="polite">
+      <p>Loading a real .NET runtime and database: {{ percent() }}%</p>
+      <progress max="100" [value]="percent()" aria-label="Engine download"></progress>
+    </section>
+  } @else if (s.state === 'failed') {
+    <section class="notice failed" role="alert">
+      <p>The engine could not start. {{ s.message }}</p>
+    </section>
+  }
+}
+@if (error()) {
+  <section class="notice failed" role="alert">
+    <p>The run failed. {{ error() }}</p>
+  </section>
+}
+
+<main [class.dark]="!state().appIsUp">
+  <section class="controls" aria-label="Controls">
+    <label>
+      Scenario
+      <select #sc [value]="scenario()" (change)="chooseScenario(sc.value)">
+        @for (s of scenarios; track s.id) {
+          <option [value]="s.id">{{ s.name }}</option>
+        }
+      </select>
+    </label>
+    <fieldset>
+      <legend>Protections</legend>
+      @for (s of switches; track s.bit) {
+        <label class="switch" [title]="s.hint">
+          <input type="checkbox" [checked]="isOn(s.bit)" (change)="toggle(s.bit)" /> {{ s.name }}
+        </label>
+      }
+    </fieldset>
+    <button class="kill" type="button" [disabled]="!canKill()" (click)="kill()">
+      KILL POWER <kbd>K</kbd>
+    </button>
+    <button type="button" [disabled]="crashSeq() === undefined" (click)="rewind()">
+      Rewind <kbd>R</kbd>
+    </button>
+    <button type="button" [disabled]="!report()" (click)="fixIt()">Fix it</button>
+    <label>
+      Exact crash point
+      <select
+        #cp
+        [value]="crashPlan()[0] ?? ''"
+        [disabled]="!report()"
+        (change)="choosePoint(cp.value)"
+      >
+        <option value="">No crash</option>
+        @for (p of report()?.points ?? []; track p.id) {
+          <option [value]="p.id">{{ p.id }}</option>
+        }
+      </select>
+    </label>
+  </section>
+
+  <section class="world" aria-label="The world at this moment">
+    <article class="card app" [class.off]="!state().appIsUp">
+      <h2>App</h2>
+      <p class="power">{{ state().appIsUp ? '● Running' : '○ No power' }}</p>
+      <h3>Only in memory</h3>
+      <ul>
+        @for (r of memoryRows(); track $index) {
+          <li class="memory">
+            <b>{{ r.table }}</b> {{ row(r.after) }}
+          </li>
+        } @empty {
+          <li class="none">nothing</li>
+        }
+      </ul>
+    </article>
+    <article class="card">
+      <h2>Database</h2>
+      <h3>In an open transaction</h3>
+      <ul>
+        @for (r of pendingRows(); track $index) {
+          <li class="pending">
+            <b>{{ r.table }}</b> {{ row(r.after) }}
+          </li>
+        } @empty {
+          <li class="none">nothing</li>
+        }
+      </ul>
+      <h3>Durable</h3>
+      <ul>
+        @for (r of durable(); track r[0]) {
+          <li class="durable">
+            <b>{{ r[0] }}</b> {{ row(r[1]) }}
+          </li>
+        }
+      </ul>
+    </article>
+    <article class="card">
+      <h2>Bank <small>simulated</small></h2>
+      <p class="count" data-testid="charges">{{ state().charges.length }} charged</p>
+      <h2>Mail <small>simulated</small></h2>
+      <p class="count" data-testid="emails">{{ state().emails.length }} sent</p>
+    </article>
+  </section>
+
+  <section class="timeline" aria-label="Timeline">
+    <button type="button" [disabled]="!report()" (click)="playPause()">
+      {{ playing() ? 'Pause' : 'Play' }}
+    </button>
+    <div class="track">
+      <div class="marks" aria-hidden="true">
+        @for (m of marks(); track m.seq) {
+          <i
+            [class.crash]="m.type === 'app.crash'"
+            [style.left.%]="(100 * m.seq) / (last() || 1)"
+            [title]="title(m)"
+          ></i>
+        }
+      </div>
+      <input
+        #t
+        type="range"
+        min="0"
+        [max]="last()"
+        [value]="seq()"
+        (input)="seek(+t.value)"
+        aria-label="Time"
+        [attr.aria-valuetext]="event() ? title(event()!) : 'not started'"
+      />
+    </div>
+    @if (event(); as e) {
+      <p class="now" data-testid="now">
+        <b>{{ e.seq }}/{{ last() }}</b> tick {{ e.tick }} · {{ title(e) }}
+        @if (e.sourceRef; as src) {
+          <code>{{ src.file }}:{{ src.line }}</code>
+        }
+      </p>
+    }
+  </section>
+
+  <section class="verdict" aria-live="polite">
+    @if (atEnd() && verdict(); as v) {
+      <p [class]="'v ' + v.name" data-testid="verdict">
+        <span aria-hidden="true">{{ v.icon }}</span> {{ v.name }}: {{ v.text }}
+      </p>
+      <ul>
+        @for (f of v.findings; track $index) {
+          <li>
+            {{ f.message }} <small>{{ f.rule }}</small>
+            @for (s of f.evidenceSeq; track s) {
+              <button type="button" class="link" (click)="seek(s)">event {{ s }}</button>
+            }
+          </li>
+        }
+      </ul>
+      <p class="fine">Computed by a real run in {{ ms().toFixed(0) }} ms.</p>
+    }
+  </section>
+</main>
