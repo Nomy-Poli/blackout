@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="../BannedSymbols.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Blackout.Core/Blackout.Core.csproj" />
+    <ProjectReference Include="../Blackout.Data/Blackout.Data.csproj" />
+  </ItemGroup>
+</Project>

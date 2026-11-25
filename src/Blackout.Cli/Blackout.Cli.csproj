@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>blackout</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Blackout.Checkout/Blackout.Checkout.csproj" />
+    <ProjectReference Include="../Blackout.Data.Sqlite/Blackout.Data.Sqlite.csproj" />
+  </ItemGroup>
+</Project>

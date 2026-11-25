@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Blackout.Checkout/Blackout.Checkout.csproj" />
+    <Project Path="src/Blackout.Cli/Blackout.Cli.csproj" />
+    <Project Path="src/Blackout.Core/Blackout.Core.csproj" />
+    <Project Path="src/Blackout.Data.Sqlite/Blackout.Data.Sqlite.csproj" />
+    <Project Path="src/Blackout.Data/Blackout.Data.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Blackout.Tests/Blackout.Tests.csproj" />
+  </Folder>
+</Solution>

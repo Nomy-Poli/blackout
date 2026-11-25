@@ -1,0 +1,13 @@
+P:System.DateTime.Now;Use SimClock
+P:System.DateTime.UtcNow;Use SimClock
+P:System.DateTimeOffset.Now;Use SimClock
+P:System.DateTimeOffset.UtcNow;Use SimClock
+M:System.Guid.NewGuid;Use IdSource
+M:System.Guid.CreateVersion7;Use IdSource
+T:System.Random;Use SimRandom
+M:System.Threading.Tasks.Task.Run(System.Action);Use Simulation.SpawnInApp
+M:System.Threading.Tasks.Task.Run(System.Func{System.Threading.Tasks.Task});Use Simulation.SpawnInApp
+M:System.Threading.Tasks.Task.Delay(System.Int32);Use Simulation.DelayInApp
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan);Use Simulation.DelayInApp
+M:System.Threading.Thread.Sleep(System.Int32);Use Simulation.DelayInApp
+T:System.Diagnostics.Stopwatch;Use SimClock
