@@ -11,9 +11,9 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import type { SceneState, StreetScene } from '../../scene/street-scene';
+import type { SceneState, StreetScene, ViewName } from '../../scene/street-scene';
 
-/** Hosts the Three.js street. Loaded lazily, and absent without WebGL: the panels below still tell the story. */
+/** Hosts the Three.js street: the main stage. Loaded lazily; without WebGL the panels below still tell the story. */
 @Component({
   selector: 'bl-street-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -21,33 +21,112 @@ import type { SceneState, StreetScene } from '../../scene/street-scene';
     @if (failed()) {
       <p class="fallback">3D view unavailable on this device. Everything below is the same run.</p>
     } @else {
-      <canvas #canvas role="img" [attr.aria-label]="label()"></canvas>
+      <div class="stage">
+        <canvas #canvas role="img" [attr.aria-label]="label()"></canvas>
+        <p class="badge" [class.off]="!state().power" data-testid="power" aria-live="polite">
+          @if (state().power) {
+            <span aria-hidden="true">●</span> Power on
+          } @else {
+            <span aria-hidden="true">○</span> No power · only the bank runs on a generator
+          }
+        </p>
+        <div class="views" role="group" aria-label="Camera">
+          @for (v of views; track v.id) {
+            <button type="button" [attr.aria-pressed]="view() === v.id" (click)="go(v.id)">
+              {{ v.name }}
+            </button>
+          }
+        </div>
+        <p class="hint">Drag to look around · scroll or pinch to zoom</p>
+      </div>
     }
   `,
   styles: `
     :host {
       display: block;
     }
+    .stage {
+      position: relative;
+    }
     canvas {
       display: block;
       width: 100%;
       aspect-ratio: 16 / 9;
-      max-height: 72vh;
+      max-height: 80vh;
       border-radius: 12px;
       background: #070a12;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    .badge,
+    .views,
+    .hint {
+      position: absolute;
+      margin: 0;
+    }
+    .badge {
+      top: 12px;
+      left: 12px;
+      padding: 6px 12px;
+      border-radius: 99px;
+      background: rgb(7 10 18 / 75%);
+      color: var(--live);
+      font-weight: 600;
+    }
+    .badge.off {
+      color: var(--red);
+    }
+    .views {
+      top: 12px;
+      right: 12px;
+      display: flex;
+      gap: 6px;
+    }
+    .views button {
+      font: inherit;
+      color: var(--text);
+      background: rgb(7 10 18 / 75%);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 12px;
+      min-height: 36px;
+      cursor: pointer;
+    }
+    .views button[aria-pressed='true'] {
+      border-color: var(--live);
+    }
+    .hint {
+      bottom: 10px;
+      left: 12px;
+      color: var(--muted);
+      font-size: 0.8rem;
     }
     .fallback {
       color: var(--muted);
     }
     @media (max-width: 720px) {
       canvas {
-        aspect-ratio: 4 / 5;
+        aspect-ratio: 3 / 4;
+      }
+      .badge {
+        right: 12px;
+        top: 56px;
+        font-size: 0.85rem;
       }
     }
   `,
 })
 export class StreetView {
   readonly state = input.required<SceneState>();
+  protected readonly views: readonly { id: ViewName; name: string }[] = [
+    { id: 'street', name: 'Street' },
+    { id: 'drone', name: 'Drone' },
+    { id: 'bank', name: 'Bank' },
+  ];
+  protected readonly view = signal<ViewName>('street');
   protected readonly failed = signal(false);
   protected readonly label = signal('A street at night with a supermarket and a bank.');
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
@@ -81,5 +160,10 @@ export class StreetView {
       );
     });
     destroy.onDestroy(() => this.scene?.dispose());
+  }
+
+  protected go(view: ViewName): void {
+    this.view.set(view);
+    this.scene?.setView(view);
   }
 }

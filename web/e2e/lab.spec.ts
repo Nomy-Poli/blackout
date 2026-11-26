@@ -35,7 +35,7 @@ test('killing the power after the charge loses the money, fixing it does not', a
   await page.getByLabel('Transaction').check();
   await expect(page.getByTestId('now')).toContainText(/\d+\/\d+/);
   await page.getByLabel('Exact crash point').selectOption('A/charge:after-effect-before-ack#1');
-  await expect(page.getByText('No power')).toBeVisible();
+  await expect(page.getByTestId('power')).toContainText('No power');
   await expect(page.getByTestId('charges')).toHaveText('1 charged');
   await page.screenshot({ path: 'test-results/shots/dark.png', fullPage: true });
   await seekTo(page, 'end');
@@ -44,12 +44,12 @@ test('killing the power after the charge loses the money, fixing it does not', a
   await page.screenshot({ path: 'test-results/shots/red.png', fullPage: true });
 
   await page.getByRole('button', { name: /Rewind/ }).click();
-  await expect(page.getByText('Running')).toBeVisible();
+  await expect(page.getByText('Power on')).toBeVisible();
   await page.getByRole('button', { name: 'Fix it' }).click();
   await page
     .getByLabel('Exact crash point')
     .selectOption('worker/charge:after-effect-before-ack#1');
-  await expect(page.getByText('No power')).toBeVisible();
+  await expect(page.getByTestId('power')).toContainText('No power');
   await seekTo(page, 'end');
   await expect(page.getByTestId('verdict')).toContainText('Green');
 });
@@ -58,7 +58,7 @@ test('the K key cuts the power right where the playhead is', async ({ page }) =>
   await page.getByRole('button', { name: 'Pause' }).click();
   await seekTo(page, 12);
   await page.locator('body').press('k');
-  await expect(page.getByText('No power')).toBeVisible();
+  await expect(page.getByTestId('power')).toContainText('No power');
 });
 
 test('the TypeScript reducer equals the C# one at every event', async ({ page }) => {
@@ -111,6 +111,15 @@ test('every configuration runs in the trimmed build', async ({ page }) => {
   );
   expect(result.verdicts).toHaveLength(128);
   expect(result.verdicts).not.toContain('Inconclusive');
+});
+
+test('the camera can fly around the street', async ({ page }) => {
+  await page.getByRole('button', { name: 'Drone' }).click();
+  await page.waitForTimeout(2200);
+  await page.locator('canvas').screenshot({ path: 'test-results/shots/drone.png' });
+  await page.getByRole('button', { name: 'Bank' }).click();
+  await page.waitForTimeout(2200);
+  await page.locator('canvas').screenshot({ path: 'test-results/shots/bank.png' });
 });
 
 test('fits a 360px phone', async ({ page }) => {

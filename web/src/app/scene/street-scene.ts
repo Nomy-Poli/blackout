@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   atmScreen,
   bakerySign,
@@ -38,6 +39,14 @@ export interface SceneOptions {
   reducedMotion: boolean;
 }
 
+export type ViewName = 'street' | 'drone' | 'bank';
+
+const VIEWS: Record<ViewName, { position: THREE.Vector3; target: THREE.Vector3 }> = {
+  street: { position: new THREE.Vector3(-24, 1.7, 5.6), target: new THREE.Vector3(-3, 4, -9) },
+  drone: { position: new THREE.Vector3(-36, 26, 27), target: new THREE.Vector3(-2, 2, -8) },
+  bank: { position: new THREE.Vector3(10.5, 1.8, 2.2), target: new THREE.Vector3(2.7, 3, -10) },
+};
+
 /** Something that dims with the power. x decides when the darkness reaches it. */
 interface Glow {
   x: number;
@@ -59,6 +68,9 @@ export class StreetScene {
   private readonly glows: Glow[] = [];
   private readonly disposables: { dispose(): void }[] = [];
   private readonly clock = new THREE.Clock();
+  private readonly controls: OrbitControls;
+  private flight: { from: [THREE.Vector3, THREE.Vector3]; to: ViewName; start: number } | null =
+    null;
   private readonly textures: Record<string, THREE.Texture> = {};
   private env: THREE.Texture | null = null;
   private atm!: { material: THREE.MeshStandardMaterial; shown: number };
@@ -88,8 +100,19 @@ export class StreetScene {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
-    this.camera.position.set(-24, 1.7, 5.6);
-    this.camera.lookAt(-3, 4, -9);
+    this.camera.position.copy(VIEWS.street.position);
+    // A real camera: drag to orbit, wheel or pinch to zoom, right-drag to pan.
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.target.copy(VIEWS.street.target);
+    this.controls.enableDamping = true;
+    this.controls.minDistance = 4;
+    this.controls.maxDistance = 80;
+    this.controls.maxPolarAngle = 1.5;
+    this.controls.screenSpacePanning = false;
+    // Stay on the street side of the shops.
+    this.controls.minAzimuthAngle = -1.5;
+    this.controls.maxAzimuthAngle = 1.5;
+    this.controls.update();
     this.build();
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
@@ -112,6 +135,21 @@ export class StreetScene {
     }
   }
 
+  /** Flies the camera to a named view. */
+  setView(name: ViewName): void {
+    if (this.options.reducedMotion) {
+      this.camera.position.copy(VIEWS[name].position);
+      this.controls.target.copy(VIEWS[name].target);
+      this.flight = null;
+      return;
+    }
+    this.flight = {
+      from: [this.camera.position.clone(), this.controls.target.clone()],
+      to: name,
+      start: this.clock.getElapsedTime(),
+    };
+  }
+
   resize(): void {
     const w = this.canvas.clientWidth || 1;
     const h = this.canvas.clientHeight || 1;
@@ -126,6 +164,7 @@ export class StreetScene {
 
   dispose(): void {
     this.renderer.setAnimationLoop(null);
+    this.controls.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
@@ -162,11 +201,20 @@ export class StreetScene {
       }
       g.apply(level);
     }
-    if (!this.options.reducedMotion) {
-      const drift = Math.sin(t * 0.08) * 0.6;
-      this.camera.position.set(-24 + drift, 1.7, 5.6);
-      this.camera.lookAt(-3 + drift * 0.4, 4, -9);
+    if (this.flight) {
+      const k = Math.min(1, (t - this.flight.start) / 1.8);
+      const e = k * k * (3 - 2 * k);
+      const to = VIEWS[this.flight.to];
+      this.camera.position.lerpVectors(this.flight.from[0], to.position, e);
+      this.controls.target.lerpVectors(this.flight.from[1], to.target, e);
+      if (k === 1) this.flight = null;
     }
+    this.controls.target.y = Math.max(0.5, this.controls.target.y);
+    this.controls.update();
+    // Below the rooftops the camera may not walk into the houses across the road.
+    const cam = this.camera.position;
+    if (cam.y < 14 && cam.z > 6.6) cam.z = 6.6;
+    cam.y = Math.max(0.6, cam.y);
     this.composer.render();
   }
 
@@ -365,7 +413,7 @@ export class StreetScene {
         ),
       );
     }
-    geos.push(placed(meterBox(64, groundH, 10, 3.4), -2, groundH / 2, z - 7));
+    geos.push(placed(meterBox(64, groundH, 10, 3.4), -2, groundH / 2, z - 12.6));
     this.scene.add(new THREE.Mesh(mergeGeometries(geos.map((g) => g.toNonIndexed())), stone));
 
     this.shop(-16.4, -4.6, 'market');

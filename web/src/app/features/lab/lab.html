@@ -64,50 +64,6 @@
     </label>
   </section>
 
-  <section class="world" aria-label="The world at this moment">
-    <article class="card app" [class.off]="!state().appIsUp">
-      <h2>App</h2>
-      <p class="power">{{ state().appIsUp ? '● Running' : '○ No power' }}</p>
-      <h3>Only in memory</h3>
-      <ul>
-        @for (r of memoryRows(); track $index) {
-          <li class="memory">
-            <b>{{ r.table }}</b> {{ row(r.after) }}
-          </li>
-        } @empty {
-          <li class="none">nothing</li>
-        }
-      </ul>
-    </article>
-    <article class="card">
-      <h2>Database</h2>
-      <h3>In an open transaction</h3>
-      <ul>
-        @for (r of pendingRows(); track $index) {
-          <li class="pending">
-            <b>{{ r.table }}</b> {{ row(r.after) }}
-          </li>
-        } @empty {
-          <li class="none">nothing</li>
-        }
-      </ul>
-      <h3>Durable</h3>
-      <ul>
-        @for (r of durable(); track r[0]) {
-          <li class="durable">
-            <b>{{ r[0] }}</b> {{ row(r[1]) }}
-          </li>
-        }
-      </ul>
-    </article>
-    <article class="card">
-      <h2>Bank <small>simulated</small></h2>
-      <p class="count" data-testid="charges">{{ state().charges.length }} charged</p>
-      <h2>Mail <small>simulated</small></h2>
-      <p class="count" data-testid="emails">{{ state().emails.length }} sent</p>
-    </article>
-  </section>
-
   <section class="timeline" aria-label="Timeline">
     <button type="button" [disabled]="!report()" (click)="playPause()">
       {{ playing() ? 'Pause' : 'Play' }}
@@ -142,6 +98,53 @@
       </p>
     }
   </section>
+
+  <details class="under">
+    <summary>Under the hood: memory, open transaction, database</summary>
+    <section class="world" aria-label="The world at this moment">
+      <article class="card app" [class.off]="!state().appIsUp">
+        <h2>App</h2>
+        <p class="power">{{ state().appIsUp ? 'Running' : 'Down' }}</p>
+        <h3>Only in memory</h3>
+        <ul>
+          @for (r of memoryRows(); track $index) {
+            <li class="memory">
+              <b>{{ r.table }}</b> {{ row(r.after) }}
+            </li>
+          } @empty {
+            <li class="none">nothing</li>
+          }
+        </ul>
+      </article>
+      <article class="card">
+        <h2>Database</h2>
+        <h3>In an open transaction</h3>
+        <ul>
+          @for (r of pendingRows(); track $index) {
+            <li class="pending">
+              <b>{{ r.table }}</b> {{ row(r.after) }}
+            </li>
+          } @empty {
+            <li class="none">nothing</li>
+          }
+        </ul>
+        <h3>Durable</h3>
+        <ul>
+          @for (r of durable(); track r[0]) {
+            <li class="durable">
+              <b>{{ r[0] }}</b> {{ row(r[1]) }}
+            </li>
+          }
+        </ul>
+      </article>
+      <article class="card">
+        <h2>Bank <small>simulated</small></h2>
+        <p class="count" data-testid="charges">{{ state().charges.length }} charged</p>
+        <h2>Mail <small>simulated</small></h2>
+        <p class="count" data-testid="emails">{{ state().emails.length }} sent</p>
+      </article>
+    </section>
+  </details>
 
   <section class="verdict" aria-live="polite">
     @if (atEnd() && verdict(); as v) {
