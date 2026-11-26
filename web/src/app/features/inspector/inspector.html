@@ -1,0 +1,69 @@
+<section class="inspector" aria-labelledby="inspector-title">
+  <h2 id="inspector-title">Inspector</h2>
+  @if (event(); as e) {
+    <p class="what" data-testid="inspector-event">
+      <b>{{ e.actor }}</b> · {{ e.type }} · tick {{ e.tick }}
+      @if (explain()) {
+        <span class="explain">{{ explain() }}</span>
+      }
+    </p>
+
+    @if (code(); as c) {
+      <figure class="code">
+        <figcaption>
+          The real C# that ran: <code>{{ c.file }}:{{ c.line }}</code>
+        </figcaption>
+        <pre
+          data-testid="inspector-code"
+        ><code>@for (l of c.lines; track l.n) {<span class="line" [class.hit]="l.n === c.line" [attr.aria-current]="l.n === c.line ? 'true' : null"><span class="n">{{ l.n }}</span>{{ l.t }}
+</span>}</code></pre>
+      </figure>
+    } @else {
+      <p class="none">No line of business code belongs to this event.</p>
+    }
+
+    <h3>SQL sent in this step</h3>
+    @for (q of sql(); track $index) {
+      <pre class="sql" data-testid="inspector-sql"><code>{{ q }}</code></pre>
+    } @empty {
+      <p class="none">None.</p>
+    }
+
+    <h3>Rows changed in this step</h3>
+    @for (r of rows(); track $index) {
+      <table class="rows">
+        <caption>
+          {{
+            r.table
+          }}/{{
+            r.key
+          }}
+          ·
+          {{
+            r.kind
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Column</th>
+            <th scope="col">Before</th>
+            <th scope="col">After</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of columns(r); track c) {
+            <tr [class.changed]="changed(r, c)">
+              <th scope="row">{{ c }}</th>
+              <td>{{ r.before ? (r.before[c] ?? '–') : 'new row' }}</td>
+              <td>{{ r.after ? (r.after[c] ?? '–') : 'deleted' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @empty {
+      <p class="none">None.</p>
+    }
+  } @else {
+    <p class="none">Start a run to inspect it.</p>
+  }
+</section>

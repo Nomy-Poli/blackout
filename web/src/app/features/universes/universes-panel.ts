@@ -27,6 +27,7 @@ export function describeProtections(p: number): string {
 export class UniversesPanel {
   readonly scenario = input.required<Scenario>();
   readonly protections = input.required<number>();
+  readonly seed = input(1);
   protected readonly store = inject(UniversesStore);
   protected readonly pairs = signal(false);
   protected readonly everyScenario = signal(false);
@@ -51,13 +52,17 @@ export class UniversesPanel {
    * Explores the given setup. The Lab passes its values directly: right after a click,
    * the inputs of this component still hold the previous ones.
    */
-  run(protections = this.protections(), scenario: Scenario = this.scenario()): void {
+  run(
+    protections = this.protections(),
+    scenario: Scenario = this.scenario(),
+    seed = this.seed(),
+  ): void {
     const name = this.everyScenario() ? 'All scenarios' : scenario;
     void this.store.start(
       {
         scenario: this.everyScenario() ? 'All' : scenario,
         protections,
-        seed: 1,
+        seed,
         pairs: this.pairs(),
       },
       `${name} · ${describeProtections(protections)}${this.pairs() ? ' · pairs' : ''}`,

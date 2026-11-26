@@ -12,6 +12,7 @@ const sh = (cmd, cwd = root) => execSync(cmd, { cwd, stdio: 'inherit' });
 
 fs.rmSync(out, { recursive: true, force: true });
 sh(`dotnet publish src/Blackout.Wasm -c Release -o "${path.join(out, 'engine')}" -v q`);
+sh('node scripts/embed-source.mjs');
 sh('npx ng build', path.join(root, 'web'));
 fs.cpSync(path.join(root, 'web', 'dist', 'web', 'browser'), site, { recursive: true });
 fs.cpSync(path.join(out, 'engine', 'wwwroot', '_framework'), path.join(site, 'engine', '_framework'), {

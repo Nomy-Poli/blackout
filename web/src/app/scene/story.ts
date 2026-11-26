@@ -117,6 +117,9 @@ export class Story {
       new THREE.LineBasicMaterial({ color: new THREE.Color(COLORS.durable).multiplyScalar(1.5) }),
     );
     frame.position.copy(VAULT).add(new THREE.Vector3(((TABLES.length - 1) * SPACING) / 2, 1.0, 0));
+    frame.userData['pick'] = 'vault';
+    this.cubes.userData['pick'] = 'vault';
+    this.coinStack.userData['pick'] = 'bank';
     this.root.add(frame, this.cubes, this.coinStack, this.marker);
     scene.add(this.root);
   }

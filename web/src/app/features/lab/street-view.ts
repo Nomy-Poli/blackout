@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  output,
   untracked,
   input,
   signal,
@@ -124,6 +125,8 @@ import type { SceneState, StreetScene, TileVerdict, ViewName } from '../../scene
 })
 export class StreetView {
   readonly state = input.required<SceneState>();
+  /** The visitor clicked a place on the street: 'bank', 'market' or 'vault'. */
+  readonly picked = output<string>();
   protected readonly views: readonly { id: ViewName; name: string }[] = [
     { id: 'street', name: 'Street' },
     { id: 'drone', name: 'Drone' },
@@ -154,6 +157,7 @@ export class StreetView {
           baseUrl: this.document.baseURI,
           reducedMotion,
           onPick: (i) => this.store.pick(i),
+          onPickPlace: (place) => this.picked.emit(place),
         });
         this.pushUniverses();
         this.scene.setState(this.state());

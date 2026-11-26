@@ -265,3 +265,50 @@ small {
 .under[open] summary {
   margin-bottom: 8px;
 }
+.seed input {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  width: 6.5em;
+  min-height: 40px;
+}
+.hint {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--live);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.hint p {
+  margin: 0;
+  flex: 1;
+}
+.close {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+/* One slow pulse per 1.6 s: far below three flashes a second. */
+.kill.pulse:not(:disabled) {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 6px rgb(255 77 94 / 35%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kill.pulse:not(:disabled) {
+    animation: none;
+  }
+}
+button[aria-pressed='true'] {
+  border-color: var(--live);
+}

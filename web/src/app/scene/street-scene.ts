@@ -47,6 +47,8 @@ export interface SceneOptions {
   reducedMotion: boolean;
   /** Called with the index of a mini city the visitor clicked. */
   onPick?: (index: number) => void;
+  /** Called with 'bank', 'market' or 'vault' when the visitor clicks that place. */
+  onPickPlace?: (place: string) => void;
 }
 
 export type ViewName = 'street' | 'drone' | 'bank' | 'universes';
@@ -234,6 +236,7 @@ export class StreetScene {
     const d = this.down;
     this.down = null;
     if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || !this.options.onPick) return;
+    this.raycaster.params.Points = { threshold: 0 };
     const r = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((e.clientX - r.left) / r.width) * 2 - 1,
@@ -241,7 +244,20 @@ export class StreetScene {
     );
     this.raycaster.setFromCamera(ndc, this.camera);
     const hit = this.grid.pick(this.raycaster);
-    if (hit !== undefined) this.options.onPick(hit);
+    if (hit !== undefined) {
+      this.options.onPick(hit);
+      return;
+    }
+    if (this.inUniverses) return;
+    for (const h of this.raycaster.intersectObjects(this.scene.children, true)) {
+      for (let o: THREE.Object3D | null = h.object; o; o = o.parent) {
+        const place = o.userData['pick'] as string | undefined;
+        if (place) {
+          this.options.onPickPlace?.(place);
+          return;
+        }
+      }
+    }
   };
 
   // ---- frame ----
@@ -512,6 +528,8 @@ export class StreetScene {
       new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.9, side: THREE.BackSide }),
     );
     room.position.set(cx, h / 2 + 0.16, z - depth / 2 - 0.2);
+    // Clicking the shop window inspects what that place did.
+    if (kind !== 'bakery') room.userData['pick'] = kind;
     this.scene.add(room);
 
     // Ceiling lights.
@@ -777,6 +795,7 @@ export class StreetScene {
       w: number,
       intensity: number,
       generator: boolean,
+      place = '',
     ) => {
       const mat = new THREE.MeshStandardMaterial({
         map,
@@ -794,13 +813,14 @@ export class StreetScene {
         this.signEdge,
       ]);
       sign.position.set(x, 4.15, z);
+      sign.userData['pick'] = place;
       this.scene.add(sign);
       const apply = (l: number) => (mat.emissiveIntensity = intensity * (0.03 + 0.97 * l));
       if (generator) this.generatorBacked(apply);
       else this.glows.push({ x, apply });
     };
-    add(marketSign(), -10.5, 6.2, 0.9, false);
-    add(bankSign(), 2.7, 7, 0.9, true);
+    add(marketSign(), -10.5, 6.2, 0.9, false, 'market');
+    add(bankSign(), 2.7, 7, 0.9, true, 'bank');
     add(bakerySign(), 16.6, 5.2, 0.8, false);
 
     // Blue light line under the bank sign, the ATM, and wall lamps on the piers.
@@ -828,6 +848,8 @@ export class StreetScene {
     });
     const atmScreenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), atmMat);
     atmScreenMesh.position.set(10.1, 1.6, SHOP_FRONT + 0.31);
+    atmBody.userData['pick'] = 'bank';
+    atmScreenMesh.userData['pick'] = 'bank';
     this.scene.add(atmBody, atmScreenMesh);
     this.atm = { material: atmMat, shown: 0 };
     this.generatorBacked((l) => (atmMat.emissiveIntensity = 1.2 * l));

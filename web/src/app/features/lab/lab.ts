@@ -10,6 +10,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { StreetView } from './street-view';
+import { formatLink, parseLink } from './share-link';
+import { Inspector } from '../inspector/inspector';
+import { HowItWorks } from './how-it-works';
 import { UniversesPanel } from '../universes/universes-panel';
 import { UniversesStore } from '../universes/universes-store';
 import type { ExploreRequest } from '../../engine/explorer';
@@ -66,7 +69,7 @@ const isMark = (e: SimEvent) =>
   selector: 'bl-lab',
   templateUrl: './lab.html',
   styleUrl: './lab.css',
-  imports: [StreetView, UniversesPanel],
+  imports: [StreetView, UniversesPanel, Inspector, HowItWorks],
   providers: [UniversesStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onKey($event)' },
@@ -97,6 +100,26 @@ export class Lab {
   protected readonly seq = signal(0);
   protected readonly playing = signal(false);
   protected readonly error = signal('');
+  protected readonly seed = signal(1);
+  protected readonly notice = signal('');
+  /** Plain panels instead of the 3D street: for a weak device, or by choice. */
+  protected readonly flat = signal(typeof WebGL2RenderingContext === 'undefined');
+  /** Three short tips at most, one at a time; any of them can be dismissed, and acting moves on. */
+  protected readonly hintStep = signal(0);
+  private readonly hints = [
+    'Watch the order travel, then press KILL POWER while it is on its way.',
+    'Drag the timeline back or press Rewind: the street is rebuilt from the log.',
+    'Press Fix it, then “Show me every universe” below.',
+  ];
+  protected readonly hint = computed(() => this.hints[this.hintStep()]);
+
+  protected dismissHint(): void {
+    this.hintStep.set(this.hints.length);
+  }
+
+  private advanceHint(from: number): void {
+    if (this.hintStep() === from) this.hintStep.set(from + 1);
+  }
 
   private readonly player = computed(() => new LogPlayer(this.report()?.events ?? []));
   protected readonly last = computed(() => Math.max(0, this.player().events.length - 1));
@@ -175,8 +198,34 @@ export class Lab {
         void this.rerun({ play: false, to: 'crash' });
       });
     });
+    // A shared link decides the first run.
+    const link = parseLink(location.hash);
+    let first: { play: boolean; at?: number } = { play: true };
+    if (link.ok === true) {
+      this.scenario.set(link.run.scenario);
+      this.protections.set(link.run.protections);
+      this.seed.set(link.run.seed);
+      this.crashPlan.set(link.run.crashPlan);
+      first = { play: false, at: link.run.seq };
+    } else if (link.ok === false) {
+      this.notice.set(
+        `That link could not be opened (${link.reason}). Showing the default run instead.`,
+      );
+    }
     effect(() => {
-      if (this.engine.status().state === 'ready') untracked(() => void this.rerun({ play: true }));
+      if (this.engine.status().state === 'ready') untracked(() => void this.rerun(first));
+    });
+    // The address bar always holds a link to what is on screen. Updated when time stops, not on every frame.
+    effect(() => {
+      if (this.playing() || !this.report()) return;
+      const hash = formatLink({
+        scenario: this.scenario(),
+        protections: this.protections(),
+        seed: this.seed(),
+        crashPlan: [...this.crashPlan()],
+        seq: this.seq(),
+      });
+      if (location.hash !== hash) history.replaceState(null, '', hash);
     });
     inject(DestroyRef).onDestroy(() => this.pause());
     // The e2e suite compares this reducer with the C# one through these hooks.
@@ -199,6 +248,50 @@ export class Lab {
         },
       },
     });
+  }
+
+  /** A click on the bank, the shop or the vault jumps to what that place last did. */
+  protected inspect(place: string): void {
+    const types: Record<string, readonly string[]> = {
+      bank: ['payment.charged', 'payment.deduplicated', 'payment.declined', 'payment.replylost'],
+      market: ['request.received', 'db.memory', 'client.reply'],
+      vault: ['db.rows', 'tx.begin', 'tx.committed', 'tx.rolledback'],
+    };
+    const wanted = types[place];
+    const events = this.player().events;
+    if (!wanted) return;
+    const before = events.filter((e) => e.seq <= this.seq() && wanted.includes(e.type)).at(-1);
+    const target = before ?? events.find((e) => wanted.includes(e.type));
+    this.notice.set(target ? '' : `Nothing happened at the ${place} in this run.`);
+    if (target) this.seek(target.seq);
+  }
+
+  protected async share(): Promise<void> {
+    this.pause();
+    const url =
+      location.href.split('#')[0] +
+      formatLink({
+        scenario: this.scenario(),
+        protections: this.protections(),
+        seed: this.seed(),
+        crashPlan: [...this.crashPlan()],
+        seq: this.seq(),
+      });
+    try {
+      await navigator.clipboard.writeText(url);
+      this.notice.set('Link copied. It opens this exact moment.');
+    } catch {
+      this.notice.set(`Copy this link: ${url}`);
+    }
+  }
+
+  protected chooseSeed(value: string): void {
+    const n = Number(value);
+    if (!Number.isSafeInteger(n) || n < 0 || n > 2 ** 31) return;
+    this.seed.set(n);
+    this.crashPlan.set([]);
+    void this.rerun({ play: true });
+    this.reexplore();
   }
 
   protected chooseScenario(value: string): void {
@@ -224,12 +317,14 @@ export class Lab {
   protected async kill(): Promise<void> {
     const point = this.nextPoint();
     if (!point) return;
+    this.advanceHint(0);
     const at = this.seq();
     this.crashPlan.update((plan) => [...plan.slice(0, this.crashesSoFar(at)), point]);
     await this.rerun({ play: true, from: at });
   }
 
   protected fixIt(): void {
+    this.advanceHint(2);
     this.protections.set(PROTECTION.Retry | PROTECTION.Idempotency | PROTECTION.Outbox);
     this.crashPlan.set([]);
     void this.rerun({ play: true });
@@ -237,6 +332,7 @@ export class Lab {
   }
 
   protected rewind(): void {
+    this.advanceHint(1);
     this.pause();
     this.seq.set(Math.max(0, (this.crashSeq() ?? 0) - 1));
   }
@@ -291,24 +387,31 @@ export class Lab {
 
   /** With the universes on screen, a change of protections recomputes all of them. */
   private reexplore(): void {
-    if (this.universes.request()) this.panel()?.run(this.protections(), this.scenario());
+    if (this.universes.request())
+      this.panel()?.run(this.protections(), this.scenario(), this.seed());
   }
 
-  private async rerun(o: { play: boolean; from?: number; to?: 'crash' }): Promise<void> {
+  private async rerun(o: {
+    play: boolean;
+    from?: number;
+    to?: 'crash';
+    at?: number;
+  }): Promise<void> {
     const mine = ++this.generation;
     this.pause();
     try {
       const { report, ms } = await this.engine.run({
         scenario: this.scenario(),
         protections: this.protections(),
-        seed: 1,
+        seed: this.seed(),
         crashPlan: [...this.crashPlan()],
       });
       if (mine !== this.generation) return;
       this.error.set('');
       this.ms.set(ms);
       this.report.set(report);
-      this.seq.set(o.to === 'crash' ? (this.crashSeq() ?? 0) : (o.from ?? 0));
+      const at = o.at === undefined ? undefined : Math.min(o.at, this.last());
+      this.seq.set(at ?? (o.to === 'crash' ? (this.crashSeq() ?? 0) : (o.from ?? 0)));
       if (o.play) this.play();
     } catch (e) {
       if (mine === this.generation) this.error.set(e instanceof Error ? e.message : String(e));

@@ -16,6 +16,11 @@
     </section>
   }
 }
+@if (notice()) {
+  <section class="notice" role="status">
+    <p>{{ notice() }}</p>
+  </section>
+}
 @if (error()) {
   <section class="notice failed" role="alert">
     <p>The run failed. {{ error() }}</p>
@@ -23,7 +28,17 @@
 }
 
 <main [class.dark]="!state().appIsUp">
-  <bl-street-view [state]="sceneState()" />
+  @if (!flat()) {
+    <bl-street-view [state]="sceneState()" (picked)="inspect($event)" />
+  }
+  @if (hint(); as h) {
+    <aside class="hint" role="note">
+      <p>{{ h }}</p>
+      <button type="button" class="close" aria-label="Dismiss tip" (click)="dismissHint()">
+        ×
+      </button>
+    </aside>
+  }
   <section class="controls" aria-label="Controls">
     <label>
       Scenario
@@ -41,13 +56,25 @@
         </label>
       }
     </fieldset>
-    <button class="kill" type="button" [disabled]="!canKill()" (click)="kill()">
+    <button
+      class="kill"
+      [class.pulse]="hintStep() === 0"
+      type="button"
+      [disabled]="!canKill()"
+      (click)="kill()"
+    >
       KILL POWER <kbd>K</kbd>
     </button>
     <button type="button" [disabled]="crashSeq() === undefined" (click)="rewind()">
       Rewind <kbd>R</kbd>
     </button>
     <button type="button" [disabled]="!report()" (click)="fixIt()">Fix it</button>
+    <button type="button" [disabled]="!report()" (click)="share()">Share this moment</button>
+    <button type="button" [attr.aria-pressed]="flat()" (click)="flat.set(!flat())">2D only</button>
+    <label class="seed">
+      Seed
+      <input #sd type="number" min="0" [value]="seed()" (change)="chooseSeed(sd.value)" />
+    </label>
     <label>
       Exact crash point
       <select
@@ -99,7 +126,7 @@
     }
   </section>
 
-  <details class="under">
+  <details class="under" [open]="flat()">
     <summary>Under the hood: memory, open transaction, database</summary>
     <section class="world" aria-label="The world at this moment">
       <article class="card app" [class.off]="!state().appIsUp">
@@ -146,6 +173,8 @@
     </section>
   </details>
 
+  <bl-inspector [events]="report()?.events ?? []" [seq]="seq()" />
+
   <section class="verdict" aria-live="polite">
     @if (atEnd() && verdict(); as v) {
       <p [class]="'v ' + v.name" data-testid="verdict">
@@ -164,5 +193,6 @@
       <p class="fine">Computed by a real run in {{ ms().toFixed(0) }} ms.</p>
     }
   </section>
-  <bl-universes-panel [scenario]="scenario()" [protections]="protections()" />
+  <bl-universes-panel [scenario]="scenario()" [protections]="protections()" [seed]="seed()" />
+  <bl-how-it-works />
 </main>

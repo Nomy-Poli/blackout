@@ -11,3 +11,4 @@ spikes/*/site/
 artifacts/
 test-results/
 playwright-report/
+web/src/app/features/inspector/source.generated.ts
