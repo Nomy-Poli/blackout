@@ -12,9 +12,34 @@ import { StreetView } from './street-view';
 import { EngineClient } from '../../engine/engine-client';
 import { EMPTY_STATE, LogPlayer, describe } from '../../engine/log-state';
 import { PROTECTION } from '../../engine/schema.generated';
-import type { RunReport, RunRequest, Scenario, SimEvent } from '../../engine/schema.generated';
+import type {
+  RowChange,
+  RunReport,
+  RunRequest,
+  Scenario,
+  SimEvent,
+} from '../../engine/schema.generated';
+import type { SceneState } from '../../scene/street-scene';
 
-const STEP_MS = 130;
+/** How long the playhead rests on an event, so the important ones can be seen happening. */
+const DWELL_MS: Partial<Record<string, number>> = {
+  'request.sent': 1000,
+  'client.reply': 1100,
+  'client.noreply': 900,
+  'client.retry': 700,
+  'payment.charged': 1300,
+  'payment.deduplicated': 1100,
+  'payment.declined': 1000,
+  'payment.replylost': 1100,
+  'mail.sent': 1300,
+  'app.crash': 2600,
+  'app.restart': 1100,
+  'tx.committed': 700,
+  'tx.rolledback': 800,
+  'db.rows': 450,
+  'db.memory': 400,
+};
+const STEP_MS = 90;
 
 const VERDICTS = {
   Green: { icon: '✓', text: 'Everything adds up' },
@@ -90,11 +115,36 @@ export class Lab {
   protected readonly crashSeq = computed(
     () => this.report()?.events.find((e) => e.type === 'app.crash')?.seq,
   );
-  protected readonly sceneState = computed(() => ({
-    power: this.state().appIsUp,
-    charges: this.state().charges.length,
-    emails: this.state().emails.length,
-  }));
+  protected readonly sceneState = computed<SceneState>(() => {
+    const s = this.state();
+    const e = this.event();
+    const v = this.atEnd() ? this.verdict() : undefined;
+    const rows = (changes: readonly RowChange[]) =>
+      changes.map((r) => ({ table: r.table, key: r.key, row: r.after }));
+    return {
+      power: s.appIsUp,
+      charges: s.charges.length,
+      emails: s.emails.length,
+      story: {
+        seq: this.seq(),
+        event: e && {
+          type: e.type,
+          actor: e.actor,
+          correlationId: e.correlationId,
+          payload: e.payload,
+        },
+        durable: [...s.durable].map(([k, row]) => ({
+          table: k.split('/')[0],
+          key: k.split('/')[1],
+          row,
+        })),
+        uncommitted: rows([...s.uncommitted.values()].flat()),
+        memory: rows([...s.inMemory.values()].flat()),
+        charges: s.charges.length,
+        verdict: v && { name: v.name, message: v.findings[0]?.message ?? v.text },
+      },
+    };
+  });
   protected readonly canKill = computed(
     () => this.nextPoint() !== undefined && this.state().appIsUp,
   );
@@ -103,7 +153,7 @@ export class Lab {
     return s.state === 'loading' && s.total > 0 ? Math.round((100 * s.loaded) / s.total) : 0;
   });
 
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
   private generation = 0;
 
   constructor() {
@@ -236,14 +286,19 @@ export class Lab {
     if (this.atEnd()) this.seq.set(0);
     this.pause();
     this.playing.set(true);
-    this.timer = setInterval(() => {
-      if (this.seq() >= this.last()) this.pause();
-      else this.seq.update((s) => s + 1);
-    }, STEP_MS);
+    const step = () => {
+      if (this.seq() >= this.last()) {
+        this.pause();
+        return;
+      }
+      this.seq.update((s) => s + 1);
+      this.timer = setTimeout(step, DWELL_MS[this.event()?.type ?? ''] ?? STEP_MS);
+    };
+    this.timer = setTimeout(step, STEP_MS);
   }
 
   private pause(): void {
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
     this.playing.set(false);
   }
 }

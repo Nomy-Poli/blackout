@@ -25,6 +25,8 @@ import {
   streetLight,
 } from './props';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Story } from './story';
+import type { StoryFrame } from './story';
 
 /** Everything the scene shows comes from here. The scene never decides an outcome. */
 export interface SceneState {
@@ -32,6 +34,8 @@ export interface SceneState {
   power: boolean;
   charges: number;
   emails: number;
+  /** Rows, the event at the playhead and the verdict, for the moving parts. */
+  story?: StoryFrame;
 }
 
 export interface SceneOptions {
@@ -78,6 +82,7 @@ export class StreetScene {
   private target = 1;
   private switchedAt = 0;
   private state: SceneState = { power: true, charges: 0, emails: 0 };
+  private story!: Story;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -114,12 +119,14 @@ export class StreetScene {
     this.controls.maxAzimuthAngle = 1.5;
     this.controls.update();
     this.build();
+    this.story = new Story(this.scene, options.reducedMotion);
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
   setState(state: SceneState): void {
     this.state = state;
+    if (state.story) this.story.set(state.story);
     const t = state.power ? 1 : 0;
     if (t !== this.target) {
       this.target = t;
@@ -165,6 +172,7 @@ export class StreetScene {
   dispose(): void {
     this.renderer.setAnimationLoop(null);
     this.controls.dispose();
+    this.story.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
@@ -209,6 +217,7 @@ export class StreetScene {
       this.controls.target.lerpVectors(this.flight.from[1], to.target, e);
       if (k === 1) this.flight = null;
     }
+    this.story.tick(t);
     this.controls.target.y = Math.max(0.5, this.controls.target.y);
     this.controls.update();
     // Below the rooftops the camera may not walk into the houses across the road.
