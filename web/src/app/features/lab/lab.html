@@ -23,6 +23,7 @@
 }
 
 <main [class.dark]="!state().appIsUp">
+  <bl-street-view [state]="sceneState()" />
   <section class="controls" aria-label="Controls">
     <label>
       Scenario

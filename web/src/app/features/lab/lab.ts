@@ -8,6 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { StreetView } from './street-view';
 import { EngineClient } from '../../engine/engine-client';
 import { EMPTY_STATE, LogPlayer, describe } from '../../engine/log-state';
 import { PROTECTION } from '../../engine/schema.generated';
@@ -36,6 +37,7 @@ const isMark = (e: SimEvent) =>
   selector: 'bl-lab',
   templateUrl: './lab.html',
   styleUrl: './lab.css',
+  imports: [StreetView],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onKey($event)' },
 })
@@ -88,6 +90,11 @@ export class Lab {
   protected readonly crashSeq = computed(
     () => this.report()?.events.find((e) => e.type === 'app.crash')?.seq,
   );
+  protected readonly sceneState = computed(() => ({
+    power: this.state().appIsUp,
+    charges: this.state().charges.length,
+    emails: this.state().emails.length,
+  }));
   protected readonly canKill = computed(
     () => this.nextPoint() !== undefined && this.state().appIsUp,
   );
