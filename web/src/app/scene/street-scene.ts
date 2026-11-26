@@ -26,9 +26,13 @@ import {
 } from './props';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Story } from './story';
+import { GRID_Y, UniverseGrid } from './universes';
+import type { TileVerdict } from './universes';
 import type { StoryFrame } from './story';
 
 /** Everything the scene shows comes from here. The scene never decides an outcome. */
+export type { TileVerdict } from './universes';
+
 export interface SceneState {
   /** The App has power. */
   power: boolean;
@@ -41,14 +45,17 @@ export interface SceneState {
 export interface SceneOptions {
   baseUrl: string;
   reducedMotion: boolean;
+  /** Called with the index of a mini city the visitor clicked. */
+  onPick?: (index: number) => void;
 }
 
-export type ViewName = 'street' | 'drone' | 'bank';
+export type ViewName = 'street' | 'drone' | 'bank' | 'universes';
 
 const VIEWS: Record<ViewName, { position: THREE.Vector3; target: THREE.Vector3 }> = {
   street: { position: new THREE.Vector3(-24, 1.7, 5.6), target: new THREE.Vector3(-3, 4, -9) },
   drone: { position: new THREE.Vector3(-36, 26, 27), target: new THREE.Vector3(-2, 2, -8) },
   bank: { position: new THREE.Vector3(10.5, 1.8, 2.2), target: new THREE.Vector3(2.7, 3, -10) },
+  universes: { position: new THREE.Vector3(0, 90, 40), target: new THREE.Vector3(0, 42, -10) },
 };
 
 /** Something that dims with the power. x decides when the darkness reaches it. */
@@ -83,6 +90,10 @@ export class StreetScene {
   private switchedAt = 0;
   private state: SceneState = { power: true, charges: 0, emails: 0 };
   private story!: Story;
+  private grid!: UniverseGrid;
+  private lastFrame = 0;
+  private readonly raycaster = new THREE.Raycaster();
+  private down: { x: number; y: number } | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -120,6 +131,9 @@ export class StreetScene {
     this.controls.update();
     this.build();
     this.story = new Story(this.scene, options.reducedMotion);
+    this.grid = new UniverseGrid(this.scene, options.reducedMotion);
+    canvas.addEventListener('pointerdown', this.onDown);
+    canvas.addEventListener('pointerup', this.onUp);
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -142,8 +156,22 @@ export class StreetScene {
     }
   }
 
+  /** Shows the universes of an exploration as mini cities; colours follow the verdicts as they arrive. */
+  setUniverses(verdicts: readonly TileVerdict[], selected: number): void {
+    const before = this.grid.count;
+    this.grid.set(verdicts, selected);
+    this.grid.visible = verdicts.length > 0;
+    // Re-frame while the grid is still growing, so every city stays in view.
+    if (this.grid.size.cols !== Math.max(1, Math.ceil(Math.sqrt(before * 1.7))) || before === 0) {
+      const { width, depth } = this.grid.size;
+      const d = Math.max(width, depth * 1.4, 24) * 1.05;
+      VIEWS.universes.position.set(0, GRID_Y + d * 0.9, -10 + d * 0.62);
+    }
+  }
+
   /** Flies the camera to a named view. */
   setView(name: ViewName): void {
+    this.story.visible = name !== 'universes';
     if (this.options.reducedMotion) {
       this.camera.position.copy(VIEWS[name].position);
       this.controls.target.copy(VIEWS[name].target);
@@ -172,7 +200,10 @@ export class StreetScene {
   dispose(): void {
     this.renderer.setAnimationLoop(null);
     this.controls.dispose();
+    this.canvas.removeEventListener('pointerdown', this.onDown);
+    this.canvas.removeEventListener('pointerup', this.onUp);
     this.story.dispose();
+    this.grid.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
@@ -188,6 +219,23 @@ export class StreetScene {
     this.composer.dispose();
     this.renderer.dispose();
   }
+
+  // A click that is not a drag picks a mini city.
+  private readonly onDown = (e: PointerEvent) => (this.down = { x: e.clientX, y: e.clientY });
+
+  private readonly onUp = (e: PointerEvent) => {
+    const d = this.down;
+    this.down = null;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || !this.options.onPick) return;
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - r.left) / r.width) * 2 - 1,
+      -((e.clientY - r.top) / r.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hit = this.grid.pick(this.raycaster);
+    if (hit !== undefined) this.options.onPick(hit);
+  };
 
   // ---- frame ----
 
@@ -218,11 +266,14 @@ export class StreetScene {
       if (k === 1) this.flight = null;
     }
     this.story.tick(t);
+    this.grid.tick(Math.min(0.1, t - this.lastFrame));
+    this.lastFrame = t;
     this.controls.target.y = Math.max(0.5, this.controls.target.y);
     this.controls.update();
     // Below the rooftops the camera may not walk into the houses across the road.
     const cam = this.camera.position;
     if (cam.y < 14 && cam.z > 6.6) cam.z = 6.6;
+    this.controls.maxDistance = this.grid.visible ? 220 : 80;
     cam.y = Math.max(0.6, cam.y);
     this.composer.render();
   }

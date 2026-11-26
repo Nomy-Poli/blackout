@@ -7,8 +7,12 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { StreetView } from './street-view';
+import { UniversesPanel } from '../universes/universes-panel';
+import { UniversesStore } from '../universes/universes-store';
+import type { ExploreRequest } from '../../engine/explorer';
 import { EngineClient } from '../../engine/engine-client';
 import { EMPTY_STATE, LogPlayer, describe } from '../../engine/log-state';
 import { PROTECTION } from '../../engine/schema.generated';
@@ -62,7 +66,8 @@ const isMark = (e: SimEvent) =>
   selector: 'bl-lab',
   templateUrl: './lab.html',
   styleUrl: './lab.css',
-  imports: [StreetView],
+  imports: [StreetView, UniversesPanel],
+  providers: [UniversesStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onKey($event)' },
 })
@@ -156,7 +161,20 @@ export class Lab {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private generation = 0;
 
+  private readonly universes = inject(UniversesStore);
+  private readonly panel = viewChild(UniversesPanel);
+
   constructor() {
+    // Picking a universe replays it here, stopped at its crash.
+    effect(() => {
+      const open = this.universes.openPlan();
+      if (!open) return;
+      untracked(() => {
+        this.scenario.set(open.scenario);
+        this.crashPlan.set(open.plan);
+        void this.rerun({ play: false, to: 'crash' });
+      });
+    });
     effect(() => {
       if (this.engine.status().state === 'ready') untracked(() => void this.rerun({ play: true }));
     });
@@ -171,6 +189,14 @@ export class Lab {
           return report.events.map((e) => describe(player.at(e.seq)));
         },
         run: async (r: RunRequest) => this.engine.run(r),
+        explore: async (r: ExploreRequest) => {
+          await this.universes.start(r, 'test');
+          return {
+            run: this.universes.results().length,
+            counts: this.universes.counts(),
+            seconds: this.universes.seconds(),
+          };
+        },
       },
     });
   }
@@ -185,6 +211,7 @@ export class Lab {
     this.protections.update((p) => p ^ bit);
     this.crashPlan.set([]);
     void this.rerun({ play: true });
+    this.reexplore();
   }
 
   protected choosePoint(id: string): void {
@@ -205,6 +232,7 @@ export class Lab {
     this.protections.set(PROTECTION.Retry | PROTECTION.Idempotency | PROTECTION.Outbox);
     this.crashPlan.set([]);
     void this.rerun({ play: true });
+    this.reexplore();
   }
 
   protected rewind(): void {
@@ -258,6 +286,11 @@ export class Lab {
   private nextPoint(): string | undefined {
     const next = this.player().events.find((e) => e.seq >= this.seq() && e.type === 'step.reached');
     return next?.payload?.['point'] as string | undefined;
+  }
+
+  /** With the universes on screen, a change of protections recomputes all of them. */
+  private reexplore(): void {
+    if (this.universes.request()) this.panel()?.run();
   }
 
   private async rerun(o: { play: boolean; from?: number; to?: 'crash' }): Promise<void> {

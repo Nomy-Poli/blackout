@@ -1,10 +1,12 @@
 /// <reference lib="webworker" />
 import type { FromWorker, ToWorker } from './protocol';
 import type { RunReport } from './schema.generated';
+import type { CompactResult } from './explorer';
 
 interface EngineExports {
   Run(request: string): string;
   DescribeAll(request: string): string;
+  RunCompact(request: string, withRecoveryPoints: boolean): string;
 }
 
 let engine: EngineExports | undefined;
@@ -37,6 +39,11 @@ addEventListener('message', async ({ data }: MessageEvent<ToWorker>) => {
       const started = performance.now();
       const report = JSON.parse(engine.Run(request)) as RunReport;
       post({ kind: 'report', id: data.id, report, ms: performance.now() - started });
+    } else if (data.kind === 'compact') {
+      const result = JSON.parse(
+        engine.RunCompact(request, data.withRecoveryPoints),
+      ) as CompactResult;
+      post({ kind: 'compact', id: data.id, result });
     } else {
       post({
         kind: 'states',

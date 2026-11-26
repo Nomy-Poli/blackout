@@ -5,13 +5,16 @@ import {
   DestroyRef,
   ElementRef,
   afterNextRender,
+  computed,
   effect,
   inject,
+  untracked,
   input,
   signal,
   viewChild,
 } from '@angular/core';
-import type { SceneState, StreetScene, ViewName } from '../../scene/street-scene';
+import { UniversesStore } from '../universes/universes-store';
+import type { SceneState, StreetScene, TileVerdict, ViewName } from '../../scene/street-scene';
 
 /** Hosts the Three.js street: the main stage. Loaded lazily; without WebGL the panels below still tell the story. */
 @Component({
@@ -31,7 +34,7 @@ import type { SceneState, StreetScene, ViewName } from '../../scene/street-scene
           }
         </p>
         <div class="views" role="group" aria-label="Camera">
-          @for (v of views; track v.id) {
+          @for (v of shownViews(); track v.id) {
             <button type="button" [attr.aria-pressed]="view() === v.id" (click)="go(v.id)">
               {{ v.name }}
             </button>
@@ -127,6 +130,12 @@ export class StreetView {
     { id: 'bank', name: 'Bank' },
   ];
   protected readonly view = signal<ViewName>('street');
+  private readonly store = inject(UniversesStore);
+  protected readonly shownViews = computed(() =>
+    this.store.results().length > 0
+      ? [...this.views, { id: 'universes' as const, name: 'Universes' }]
+      : this.views,
+  );
   protected readonly failed = signal(false);
   protected readonly label = signal('A street at night with a supermarket and a bank.');
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
@@ -141,7 +150,12 @@ export class StreetView {
       try {
         const { StreetScene } = await import('../../scene/street-scene');
         const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        this.scene = new StreetScene(el, { baseUrl: this.document.baseURI, reducedMotion });
+        this.scene = new StreetScene(el, {
+          baseUrl: this.document.baseURI,
+          reducedMotion,
+          onPick: (i) => this.store.pick(i),
+        });
+        this.pushUniverses();
         this.scene.setState(this.state());
         const ro = new ResizeObserver(() => this.scene?.resize());
         ro.observe(el);
@@ -159,7 +173,25 @@ export class StreetView {
           : 'Blackout: the street is dark, only the bank on its generator still has light.',
       );
     });
+    effect(() => this.pushUniverses());
+    // A new exploration flies up to the universes; picking one flies back down to its street.
+    effect(() => {
+      if (this.store.running() && untracked(() => this.view()) !== 'universes')
+        untracked(() => this.go('universes'));
+    });
+    effect(() => {
+      if (this.store.opened() >= 0) untracked(() => this.go('street'));
+    });
     destroy.onDestroy(() => this.scene?.dispose());
+  }
+
+  private pushUniverses(): void {
+    const results = this.store.results();
+    const planned = this.store.planned();
+    const verdicts: TileVerdict[] = results.map((r) => r.verdict);
+    // Planned universes not run yet are drawn dark, so the grid fills with colour as results arrive.
+    while (verdicts.length < planned && this.store.running()) verdicts.push('Pending');
+    this.scene?.setUniverses(verdicts, this.store.selected());
   }
 
   protected go(view: ViewName): void {

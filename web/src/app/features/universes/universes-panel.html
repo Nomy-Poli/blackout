@@ -1,0 +1,143 @@
+<section class="universes" aria-labelledby="universes-title">
+  <div class="head">
+    <h2 id="universes-title">Every universe</h2>
+    <p class="sub">
+      Cut the power at every point the code reached, one run each{{
+        pairs() ? ', then again during each recovery' : ''
+      }}. Current setup: {{ describe(protections()) }}.
+    </p>
+  </div>
+
+  <div class="actions">
+    @if (store.running()) {
+      <button type="button" class="stop" (click)="store.stop()">Stop</button>
+    } @else {
+      <button type="button" class="go" (click)="run()">Show me every universe</button>
+    }
+    <label class="pairs">
+      <input
+        type="checkbox"
+        [checked]="pairs()"
+        (change)="pairs.set(!pairs())"
+        [disabled]="store.running()"
+      />
+      Also crash a second time during recovery
+    </label>
+    <label class="pairs">
+      <input
+        type="checkbox"
+        [checked]="everyScenario()"
+        (change)="everyScenario.set(!everyScenario())"
+        [disabled]="store.running()"
+      />
+      All four scenarios
+    </label>
+    <span class="fine">{{ store.parallelism }} engines in parallel</span>
+  </div>
+
+  @if (store.request(); as req) {
+    <div class="progress" aria-live="polite">
+      <p data-testid="universe-count">
+        <b>{{ store.results().length | number }}</b> universes run
+        @if (store.running()) {
+          · {{ store.planned() | number }} planned so far
+        }
+        · {{ store.seconds().toFixed(1) }} s
+        @if (!store.running() && store.results().length < store.planned()) {
+          · stopped early
+        }
+      </p>
+      <progress max="100" [value]="percent()" aria-label="Universes run"></progress>
+      <ul class="counts">
+        @for (v of verdicts; track v) {
+          <li [class]="v">
+            <span aria-hidden="true">{{ icon[v] }}</span> {{ v }}
+            <b>{{ store.counts()[v] | number }}</b>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+  @if (store.error()) {
+    <p class="failed" role="alert">The exploration failed: {{ store.error() }}</p>
+  }
+
+  @if (store.results().length > 0) {
+    <div class="table-head">
+      <label>
+        Show
+        <select #f [value]="filter()" (change)="setFilter(f.value)">
+          <option value="All">all</option>
+          @for (v of verdicts; track v) {
+            <option [value]="v">{{ v }} only</option>
+          }
+        </select>
+      </label>
+      <span class="fine">Pick a row, or a mini city above, to replay that universe.</span>
+    </div>
+    <table>
+      <caption class="sr-only">
+        Universes and their verdicts
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">Scenario</th>
+          <th scope="col">Power cut at</th>
+          <th scope="col">Verdict</th>
+          <th scope="col">Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of shown(); track r.index) {
+          <tr [class.selected]="store.selected() === r.position">
+            <td>{{ r.position + 1 }}</td>
+            <td>{{ r.scenario }}</td>
+            <td>
+              <button type="button" class="link" (click)="store.pick(r.position)">
+                {{ plan(r.plan) }}
+              </button>
+            </td>
+            <td [class]="r.verdict">
+              <span aria-hidden="true">{{ icon[r.verdict] }}</span> {{ r.verdict }}
+            </td>
+            <td>{{ r.findings[0]?.message ?? '' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (filtered().length > shown().length) {
+      <button type="button" (click)="limit.set(limit() + 200)">
+        Show more ({{ filtered().length - shown().length | number }} left)
+      </button>
+    }
+  }
+
+  @if (store.history().length > 1) {
+    <h3>Compare setups</h3>
+    <table class="compare">
+      <thead>
+        <tr>
+          <th scope="col">Setup</th>
+          <th scope="col">Run</th>
+          @for (v of verdicts; track v) {
+            <th scope="col">{{ v }}</th>
+          }
+          <th scope="col">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (h of store.history(); track $index) {
+          <tr>
+            <td>{{ h.label }}{{ h.complete ? '' : ' (stopped)' }}</td>
+            <td>{{ h.run | number }}</td>
+            @for (v of verdicts; track v) {
+              <td [class]="h.counts[v] ? v : ''">{{ h.counts[v] | number }}</td>
+            }
+            <td>{{ h.seconds.toFixed(1) }} s</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</section>

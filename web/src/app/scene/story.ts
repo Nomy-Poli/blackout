@@ -121,6 +121,11 @@ export class Story {
     scene.add(this.root);
   }
 
+  /** Hidden while the camera looks at the universes, so street labels never cover the grid. */
+  set visible(v: boolean) {
+    this.root.visible = v;
+  }
+
   set(frame: StoryFrame): void {
     const stepped = frame.seq === this.lastSeq + 1;
     if (!stepped) this.clearTransients();
