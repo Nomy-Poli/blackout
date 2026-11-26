@@ -127,3 +127,18 @@ test('stopping keeps exactly what ran, and a universe can be replayed', async ({
   });
   await expect(page.getByTestId('verdict')).toContainText('Red');
 });
+
+test('Fix it recomputes the universes with the new protections', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.getByRole('button', { name: 'Show me every universe' }).click();
+  await expect(page.getByTestId('universe-count')).not.toContainText('planned', {
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/^\s*✕\s*Red\s+[1-9]/)).toBeVisible();
+  await page.getByRole('button', { name: 'Fix it' }).click();
+  await expect(page.getByTestId('universe-count')).not.toContainText('planned', {
+    timeout: 120_000,
+  });
+  await expect(page.locator('.counts .Red b')).toHaveText('0');
+  await expect(page.getByRole('cell', { name: /Retry \+ Idempotency \+ Outbox/ })).toBeVisible();
+});

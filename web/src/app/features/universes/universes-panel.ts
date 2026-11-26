@@ -47,15 +47,20 @@ export class UniversesPanel {
     return p ? Math.round((100 * this.store.results().length) / p) : 0;
   });
 
-  run(): void {
+  /**
+   * Explores the given setup. The Lab passes its values directly: right after a click,
+   * the inputs of this component still hold the previous ones.
+   */
+  run(protections = this.protections(), scenario: Scenario = this.scenario()): void {
+    const name = this.everyScenario() ? 'All scenarios' : scenario;
     void this.store.start(
       {
-        scenario: this.everyScenario() ? 'All' : this.scenario(),
-        protections: this.protections(),
+        scenario: this.everyScenario() ? 'All' : scenario,
+        protections,
         seed: 1,
         pairs: this.pairs(),
       },
-      `${this.everyScenario() ? 'All scenarios' : this.scenario()} · ${describeProtections(this.protections())}${this.pairs() ? ' · pairs' : ''}`,
+      `${name} · ${describeProtections(protections)}${this.pairs() ? ' · pairs' : ''}`,
     );
   }
 

@@ -205,6 +205,7 @@ export class Lab {
     this.scenario.set(value as Scenario);
     this.crashPlan.set([]);
     void this.rerun({ play: true });
+    this.reexplore();
   }
 
   protected toggle(bit: number): void {
@@ -290,7 +291,7 @@ export class Lab {
 
   /** With the universes on screen, a change of protections recomputes all of them. */
   private reexplore(): void {
-    if (this.universes.request()) this.panel()?.run();
+    if (this.universes.request()) this.panel()?.run(this.protections(), this.scenario());
   }
 
   private async rerun(o: { play: boolean; from?: number; to?: 'crash' }): Promise<void> {

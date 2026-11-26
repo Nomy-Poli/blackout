@@ -164,14 +164,21 @@ export class StreetScene {
     // Re-frame while the grid is still growing, so every city stays in view.
     if (this.grid.size.cols !== Math.max(1, Math.ceil(Math.sqrt(before * 1.7))) || before === 0) {
       const { width, depth } = this.grid.size;
-      const d = Math.max(width, depth * 1.4, 24) * 1.05;
-      VIEWS.universes.position.set(0, GRID_Y + d * 0.9, -10 + d * 0.62);
+      // Narrow screens need more distance to fit the same width.
+      const aspect = Math.min(1.6, this.camera.aspect || 1.6) / 1.6;
+      const d = (Math.max(width, depth * 1.2, 18) * 1.1) / Math.max(0.55, aspect);
+      VIEWS.universes.position.set(0, GRID_Y + d * 1.05, -10 + d * 0.5);
+      // Already looking at the universes: follow the grid as it grows.
+      if (this.inUniverses && before > 0) this.setView('universes');
     }
   }
+
+  private inUniverses = false;
 
   /** Flies the camera to a named view. */
   setView(name: ViewName): void {
     this.story.visible = name !== 'universes';
+    this.inUniverses = name === 'universes';
     if (this.options.reducedMotion) {
       this.camera.position.copy(VIEWS[name].position);
       this.controls.target.copy(VIEWS[name].target);
@@ -1094,6 +1101,7 @@ export class StreetScene {
     for (let x = -64; x <= 80; x += 10) spots.push([x, ROAD + 1.4]);
     spots.forEach(([x, z], i) => {
       if (x > -14 && x < 10 && z < 0) return; // keep the shop signs in view
+      if (z > 0 && x > -32 && x < -16) return; // keep the street camera out of the leaves
       const h = 3.2 + (i % 3) * 0.4;
       trunks.push(placed(new THREE.CylinderGeometry(0.1, 0.16, h, 8), x, h / 2 + 0.16, z));
       cards.push(...crownCards(new THREE.Vector3(x, h + 1.1, z), 1.9, 170, i * 97 + 1));
