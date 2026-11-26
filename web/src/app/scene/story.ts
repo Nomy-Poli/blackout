@@ -13,6 +13,8 @@ export interface RowRef {
 
 export interface StoryEvent {
   type: string;
+  /** Tables touched, for row events. */
+  rows?: string[];
   actor: string;
   correlationId?: string;
   payload?: Record<string, unknown>;
@@ -20,6 +22,8 @@ export interface StoryEvent {
 
 export interface StoryFrame {
   seq: number;
+  /** Every event up to and including the playhead, for the people on the street. */
+  history?: StoryEvent[];
   event?: StoryEvent;
   durable: RowRef[];
   uncommitted: RowRef[];
@@ -279,7 +283,9 @@ export class Story {
       this.marker.position.copy(at);
     }
     // The caption stays still while the coin turns.
-    this.verdictText = label(verdict.message, color, 0.05);
+    // The verdict text is said by the customer at the cash machine (cast.ts).
+    this.verdictText = new THREE.Group();
+    void color;
     this.verdictText.position.copy(at).add(new THREE.Vector3(0, 1.1, 0));
     this.root.add(this.verdictText);
   }
@@ -287,37 +293,7 @@ export class Story {
   // ---- short animations, one per event ----
 
   private animate(e: StoryEvent): void {
-    const client = CLIENT[e.correlationId ?? ''] ?? CLIENT['A'];
-    const p = e.payload ?? {};
     switch (e.type) {
-      case 'request.sent':
-        this.fly(orb(COLORS.memory), client, DOOR, 0.9, 1.2, true);
-        break;
-      case 'client.retry':
-        this.pulse(client, COLORS.memory, `retry ${String(p['attempt'] ?? '')}`);
-        break;
-      case 'client.reply': {
-        const ok = ['Paid', 'Accepted', 'Declined', 'SoldOut'].includes(String(p['kind']));
-        this.fly(orb(ok ? COLORS.green : COLORS.red), DOOR, client, 0.9, 1.2, false);
-        this.pulse(client, ok ? COLORS.green : COLORS.red, String(p['kind']));
-        break;
-      }
-      case 'client.noreply':
-        this.pulse(client, COLORS.grey, 'no answer');
-        break;
-      case 'payment.charged':
-        this.fly(
-          new THREE.Mesh(
-            unshared(this.coinGeo.clone().rotateX(Math.PI / 2)),
-            unshared(this.mats.gold.clone()),
-          ),
-          DOOR,
-          ATM,
-          1.1,
-          4.5,
-          false,
-        );
-        break;
       case 'payment.deduplicated':
         this.pulse(ATM, COLORS.durable, 'same key: not charged again');
         break;
@@ -327,24 +303,27 @@ export class Story {
       case 'payment.replylost':
         this.pulse(ATM, COLORS.red, 'answer lost on the way');
         break;
-      case 'mail.sent':
-        this.fly(
-          drone(),
-          DOOR.clone().setY(3),
-          ROOF.clone().add(new THREE.Vector3(8, 10, -20)),
-          2.4,
-          6,
-          false,
-        );
+      case 'payment.charged':
+        // Charged from the till: the coin flies to the bank. The outbox courier walks instead (cast.ts).
+        if (e.correlationId !== 'worker') {
+          this.fly(
+            new THREE.Mesh(
+              unshared(this.coinGeo.clone().rotateX(Math.PI / 2)),
+              unshared(this.mats.gold.clone()),
+            ),
+            new THREE.Vector3(-6.4, 1.4, -11.9),
+            ATM,
+            1.6,
+            3.5,
+            false,
+          );
+        }
         break;
       case 'tx.committed':
         this.pulse(VAULT.clone().add(new THREE.Vector3(2.2, 2.4, 0)), COLORS.durable, 'committed');
         break;
       case 'tx.rolledback':
         this.pulse(VAULT.clone().add(new THREE.Vector3(2.2, 3.2, 0)), COLORS.grey, 'rolled back');
-        break;
-      case 'app.restart':
-        this.pulse(DOOR.clone().setY(3.2), COLORS.memory, 'power back, App restarted');
         break;
       default:
         break;
@@ -499,7 +478,7 @@ function orb(color: number): THREE.Mesh {
   );
 }
 
-function drone(): THREE.Group {
+export function drone(): THREE.Group {
   const g = new THREE.Group();
   const dark = new THREE.MeshStandardMaterial({ color: 0x1a1c20, metalness: 0.6, roughness: 0.4 });
   g.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.5), dark));
@@ -530,7 +509,7 @@ function drone(): THREE.Group {
 }
 
 /** A text sprite that keeps its size on screen, like a game label. Height is a fraction of the view. */
-function label(text: string, color: number, height: number): THREE.Sprite {
+export function label(text: string, color: number, height: number): THREE.Sprite {
   const c = document.createElement('canvas');
   const g = c.getContext('2d')!;
   const font = '600 44px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
@@ -569,7 +548,7 @@ function clear(group: THREE.Group, deep = true): void {
   }
 }
 
-function disposeObject(o: THREE.Object3D): void {
+export function disposeObject(o: THREE.Object3D): void {
   o.traverse((x) => {
     const m = x as THREE.Mesh;
     if (m.geometry && !m.geometry.userData['shared']) m.geometry.dispose();

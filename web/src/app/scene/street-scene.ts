@@ -26,6 +26,7 @@ import {
 } from './props';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Story } from './story';
+import { Cast } from './cast';
 import { GRID_Y, UniverseGrid } from './universes';
 import type { TileVerdict } from './universes';
 import type { StoryFrame } from './story';
@@ -51,9 +52,14 @@ export interface SceneOptions {
   onPickPlace?: (place: string) => void;
 }
 
-export type ViewName = 'street' | 'drone' | 'bank' | 'universes';
+export type ViewName = 'shop' | 'street' | 'drone' | 'bank' | 'universes';
 
 const VIEWS: Record<ViewName, { position: THREE.Vector3; target: THREE.Vector3 }> = {
+  /** Close enough to watch the people: crossing, shelf, till, and the way to the bank. */
+  shop: {
+    position: new THREE.Vector3(-18.5, 2.3, 0.8),
+    target: new THREE.Vector3(-8.5, 1.4, -10.2),
+  },
   street: { position: new THREE.Vector3(-24, 1.7, 5.6), target: new THREE.Vector3(-3, 4, -9) },
   drone: { position: new THREE.Vector3(-36, 26, 27), target: new THREE.Vector3(-2, 2, -8) },
   bank: { position: new THREE.Vector3(10.5, 1.8, 2.2), target: new THREE.Vector3(2.7, 3, -10) },
@@ -92,6 +98,7 @@ export class StreetScene {
   private switchedAt = 0;
   private state: SceneState = { power: true, charges: 0, emails: 0 };
   private story!: Story;
+  private cast!: Cast;
   private grid!: UniverseGrid;
   private lastFrame = 0;
   private readonly raycaster = new THREE.Raycaster();
@@ -118,10 +125,10 @@ export class StreetScene {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
-    this.camera.position.copy(VIEWS.street.position);
+    this.camera.position.copy(VIEWS.shop.position);
     // A real camera: drag to orbit, wheel or pinch to zoom, right-drag to pan.
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.copy(VIEWS.street.target);
+    this.controls.target.copy(VIEWS.shop.target);
     this.controls.enableDamping = true;
     this.controls.minDistance = 4;
     this.controls.maxDistance = 80;
@@ -133,6 +140,7 @@ export class StreetScene {
     this.controls.update();
     this.build();
     this.story = new Story(this.scene, options.reducedMotion);
+    this.cast = new Cast(this.scene, options.reducedMotion);
     this.grid = new UniverseGrid(this.scene, options.reducedMotion);
     canvas.addEventListener('pointerdown', this.onDown);
     canvas.addEventListener('pointerup', this.onUp);
@@ -142,7 +150,10 @@ export class StreetScene {
 
   setState(state: SceneState): void {
     this.state = state;
-    if (state.story) this.story.set(state.story);
+    if (state.story) {
+      this.story.set(state.story);
+      this.cast.set(state.story);
+    }
     const t = state.power ? 1 : 0;
     if (t !== this.target) {
       this.target = t;
@@ -180,6 +191,7 @@ export class StreetScene {
   /** Flies the camera to a named view. */
   setView(name: ViewName): void {
     this.story.visible = name !== 'universes';
+    this.cast.visible = name !== 'universes';
     this.inUniverses = name === 'universes';
     if (this.options.reducedMotion) {
       this.camera.position.copy(VIEWS[name].position);
@@ -212,6 +224,7 @@ export class StreetScene {
     this.canvas.removeEventListener('pointerdown', this.onDown);
     this.canvas.removeEventListener('pointerup', this.onUp);
     this.story.dispose();
+    this.cast.dispose();
     this.grid.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -289,6 +302,7 @@ export class StreetScene {
       if (k === 1) this.flight = null;
     }
     this.story.tick(t);
+    this.cast.tick(t, Math.min(0.1, t - this.lastFrame));
     this.grid.tick(Math.min(0.1, t - this.lastFrame));
     this.lastFrame = t;
     this.controls.target.y = Math.max(0.5, this.controls.target.y);
@@ -625,7 +639,7 @@ export class StreetScene {
     let n = 0;
     const m = new THREE.Matrix4();
     for (const row of [-2.2, -4.2, -6.4]) {
-      for (let x = x0 + 0.8; x < x0 + w - 1.4; x += 2.4) {
+      for (let x = x0 + 0.8; x < x0 + w - 4.2; x += 2.4) {
         units.push(placed(new THREE.BoxGeometry(2.2, 1.9, 0.5), x + 1.1, 1.11, z + row));
         for (const y of [0.55, 1.05, 1.55, 2.0]) {
           for (let i = 0; i < 12 && n < 1400; i++) {
@@ -638,6 +652,24 @@ export class StreetScene {
     }
     items.count = n;
     this.scene.add(new THREE.Mesh(mergeGeometries(units), shelf), items);
+
+    // The checkout: where the cashier stands and the customer pays.
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 0.95, 0.7),
+      new THREE.MeshStandardMaterial({ color: 0x3a3634, roughness: 0.6 }),
+    );
+    counter.position.set(-6.6, 0.63, z - 1.65);
+    const till = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.3, 0.3),
+      new THREE.MeshStandardMaterial({
+        color: 0x1c1d20,
+        emissive: 0x2f6bff,
+        emissiveIntensity: 0.3,
+      }),
+    );
+    till.position.set(-6.2, 1.25, z - 1.7);
+    counter.userData['pick'] = 'market';
+    this.scene.add(counter, till);
 
     // Promotion posters on the glass, produce crates and carts outside.
     const poster = new THREE.MeshStandardMaterial({
@@ -1194,6 +1226,26 @@ export class StreetScene {
     // None on the near pavement around the camera: they would block the view.
     for (let x = -7; x <= 110; x += 14) place(x, ROAD + 0.8, true, x < 20);
     this.facadeWash();
+    this.emergencyLight();
+  }
+
+  /** A battery-backed red emergency light in the shop: it comes on only when the power is gone. */
+  private emergencyLight(): void {
+    const red = new THREE.PointLight(0xff3344, 0, 12, 1.6);
+    red.position.set(-9, 3.2, SHOP_FRONT - 1.2);
+    const lamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.18, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2233, emissiveIntensity: 0 }),
+    );
+    lamp.position.set(-9, 3.35, SHOP_FRONT - 0.25);
+    this.scene.add(red, lamp);
+    this.glows.push({
+      x: ORIGIN_X,
+      apply: (l) => {
+        red.intensity = (1 - l) * 9;
+        (lamp.material as THREE.MeshStandardMaterial).emissiveIntensity = (1 - l) * 3;
+      },
+    });
   }
 
   /** Warm uplights on the stone, as on the reference photos. They belong to the block, so they go dark too. */

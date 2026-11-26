@@ -128,11 +128,12 @@ export class StreetView {
   /** The visitor clicked a place on the street: 'bank', 'market' or 'vault'. */
   readonly picked = output<string>();
   protected readonly views: readonly { id: ViewName; name: string }[] = [
+    { id: 'shop', name: 'Shop' },
     { id: 'street', name: 'Street' },
     { id: 'drone', name: 'Drone' },
     { id: 'bank', name: 'Bank' },
   ];
-  protected readonly view = signal<ViewName>('street');
+  protected readonly view = signal<ViewName>('shop');
   private readonly store = inject(UniversesStore);
   protected readonly shownViews = computed(() =>
     this.store.results().length > 0
@@ -178,13 +179,27 @@ export class StreetView {
       );
     });
     effect(() => this.pushUniverses());
+    // When the verdict appears the customer walks to the cash machine; follow her there, and come back for the next run.
+    let auto = false;
+    effect(() => {
+      const ended = !!this.state().story?.verdict;
+      untracked(() => {
+        if (ended && this.view() === 'shop') {
+          auto = true;
+          this.go('bank');
+        } else if (!ended && auto && this.view() === 'bank') {
+          auto = false;
+          this.go('shop');
+        }
+      });
+    });
     // A new exploration flies up to the universes; picking one flies back down to its street.
     effect(() => {
       if (this.store.running() && untracked(() => this.view()) !== 'universes')
         untracked(() => this.go('universes'));
     });
     effect(() => {
-      if (this.store.opened() >= 0) untracked(() => this.go('street'));
+      if (this.store.opened() >= 0) untracked(() => this.go('shop'));
     });
     destroy.onDestroy(() => this.scene?.dispose());
   }

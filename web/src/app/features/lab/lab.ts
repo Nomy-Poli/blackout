@@ -30,21 +30,21 @@ import type { SceneState } from '../../scene/street-scene';
 
 /** How long the playhead rests on an event, so the important ones can be seen happening. */
 const DWELL_MS: Partial<Record<string, number>> = {
-  'request.sent': 1000,
-  'client.reply': 1100,
-  'client.noreply': 900,
-  'client.retry': 700,
-  'payment.charged': 1300,
+  'request.sent': 4300,
+  'client.reply': 1900,
+  'client.noreply': 1600,
+  'client.retry': 900,
+  'payment.charged': 3400,
   'payment.deduplicated': 1100,
   'payment.declined': 1000,
   'payment.replylost': 1100,
-  'mail.sent': 1300,
-  'app.crash': 2600,
-  'app.restart': 1100,
+  'mail.sent': 2500,
+  'app.crash': 3600,
+  'app.restart': 2200,
   'tx.committed': 700,
   'tx.rolledback': 800,
   'db.rows': 450,
-  'db.memory': 400,
+  'db.memory': 1600,
 };
 const STEP_MS = 90;
 
@@ -170,6 +170,15 @@ export class Lab {
         memory: rows([...s.inMemory.values()].flat()),
         charges: s.charges.length,
         verdict: v && { name: v.name, message: v.findings[0]?.message ?? v.text },
+        history: this.player()
+          .events.slice(0, this.seq() + 1)
+          .map((x) => ({
+            type: x.type,
+            actor: x.actor,
+            correlationId: x.correlationId,
+            payload: x.payload,
+            rows: x.dbDelta?.map((r) => r.table),
+          })),
       },
     };
   });
