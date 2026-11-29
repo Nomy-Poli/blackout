@@ -188,6 +188,11 @@ export class StreetScene {
 
   private inUniverses = false;
 
+  /** True while people walk or things fly: playback waits, so every step can be seen. */
+  busy(): boolean {
+    return this.cast.busy() || this.story.busy();
+  }
+
   /** Flies the camera to a named view. */
   setView(name: ViewName): void {
     this.story.visible = name !== 'universes';

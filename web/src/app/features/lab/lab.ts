@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { StreetView } from './street-view';
+import { SceneSync } from './scene-sync';
 import { formatLink, parseLink } from './share-link';
 import { Inspector } from '../inspector/inspector';
 import { HowItWorks } from './how-it-works';
@@ -29,24 +30,30 @@ import type {
 import type { SceneState } from '../../scene/street-scene';
 
 /** How long the playhead rests on an event, so the important ones can be seen happening. */
+/**
+ * A short beat after each event. With the 3D street, playback also waits until the people and the coin
+ * have finished moving (SceneSync), so the walks set the pace instead of fixed guesses.
+ */
 const DWELL_MS: Partial<Record<string, number>> = {
-  'request.sent': 4300,
-  'client.reply': 1900,
-  'client.noreply': 1600,
-  'client.retry': 900,
-  'payment.charged': 3400,
-  'payment.deduplicated': 1100,
-  'payment.declined': 1000,
-  'payment.replylost': 1100,
-  'mail.sent': 2500,
-  'app.crash': 3600,
-  'app.restart': 2200,
+  'request.sent': 500,
+  'client.reply': 1400,
+  'client.noreply': 1500,
+  'client.retry': 700,
+  'payment.charged': 500,
+  'payment.deduplicated': 1300,
+  'payment.declined': 1300,
+  'payment.replylost': 1400,
+  'mail.sent': 600,
+  'app.crash': 2400,
+  'app.restart': 800,
   'tx.committed': 700,
-  'tx.rolledback': 800,
-  'db.rows': 450,
-  'db.memory': 1600,
+  'tx.rolledback': 900,
+  'db.rows': 350,
+  'db.memory': 400,
 };
 const STEP_MS = 90;
+/** The longest a single step may wait for the street. */
+const MAX_WAIT_MS = 12_000;
 
 const VERDICTS = {
   Green: { icon: '✓', text: 'Everything adds up' },
@@ -70,7 +77,7 @@ const isMark = (e: SimEvent) =>
   templateUrl: './lab.html',
   styleUrl: './lab.css',
   imports: [StreetView, UniversesPanel, Inspector, HowItWorks],
-  providers: [UniversesStore],
+  providers: [UniversesStore, SceneSync],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onKey($event)' },
 })
@@ -194,6 +201,7 @@ export class Lab {
   private generation = 0;
 
   private readonly universes = inject(UniversesStore);
+  private readonly sync = inject(SceneSync);
   private readonly panel = viewChild(UniversesPanel);
 
   constructor() {
@@ -438,7 +446,14 @@ export class Lab {
         return;
       }
       this.seq.update((s) => s + 1);
-      this.timer = setTimeout(step, DWELL_MS[this.event()?.type ?? ''] ?? STEP_MS);
+      const started = performance.now();
+      const settle = () => {
+        // Wait for walks and flights to end, but never forever.
+        if (this.sync.busy() && performance.now() - started < MAX_WAIT_MS)
+          this.timer = setTimeout(settle, 80);
+        else this.timer = setTimeout(step, DWELL_MS[this.event()?.type ?? ''] ?? STEP_MS);
+      };
+      this.timer = setTimeout(settle, 60);
     };
     this.timer = setTimeout(step, STEP_MS);
   }

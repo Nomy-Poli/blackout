@@ -65,6 +65,8 @@ const COLORS = {
 };
 
 interface Transient {
+  /** The story waits for this one to finish. */
+  blocking?: boolean;
   update(t: number): boolean; // false when finished
   dispose(): void;
 }
@@ -168,6 +170,10 @@ export class Story {
           c.position.y = (c.userData['y'] as number) + Math.sin(t * 2 + i) * 0.06;
       });
     }
+  }
+
+  busy(): boolean {
+    return this.transients.some((t) => t.blocking);
   }
 
   dispose(): void {
@@ -313,8 +319,8 @@ export class Story {
             ),
             new THREE.Vector3(-6.4, 1.4, -11.9),
             ATM,
-            1.6,
-            3.5,
+            2.4,
+            2.6,
             false,
           );
         }
@@ -347,6 +353,7 @@ export class Story {
         .lerpVectors(from, to, k)
         .setY(from.y + (to.y - from.y) * k + Math.sin(Math.PI * k) * height);
     this.transients.push({
+      blocking: true,
       update: (t) => {
         const k = Math.min(1, (t - start) / seconds);
         obj.position.copy(at(k));

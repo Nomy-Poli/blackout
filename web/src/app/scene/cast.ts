@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LOOKS, Person } from './people';
-import type { Hold, Pose } from './people';
+import type { Hold, Look, Pose } from './people';
 import type { StoryEvent, StoryFrame } from './story';
 import { disposeObject, drone, label } from './story';
 
@@ -13,10 +13,9 @@ const P = (x: number, z: number) => new THREE.Vector3(x, 0.16, z);
 
 /** Places on the street, and the paths between them. */
 const NODES = {
-  startA: P(-21, 5.6),
-  startB: P(2, 5.6),
-  crossS: P(-17.5, 5),
-  crossN: P(-17.5, -5),
+  // Customers arrive along the shop's own pavement: short, readable walks.
+  startA: P(-18, -6.3),
+  startB: P(-3, -6.3),
   door: P(-10.5, -8.6),
   inside: P(-10.5, -10.6),
   shelfA: P(-13.2, -11.3),
@@ -36,10 +35,8 @@ const NODES = {
 type Node = keyof typeof NODES;
 
 const EDGES: [Node, Node][] = [
-  ['startA', 'crossS'],
-  ['startB', 'crossS'],
-  ['crossS', 'crossN'],
-  ['crossN', 'door'],
+  ['startA', 'door'],
+  ['startB', 'door'],
   ['door', 'inside'],
   ['inside', 'shelfA'],
   ['inside', 'shelfB'],
@@ -67,8 +64,8 @@ const FACING: Partial<Record<Node, number>> = {
   bank: Math.PI,
   outside: 0,
   outsideB: 0,
-  startA: Math.PI * 0.85,
-  startB: Math.PI,
+  startA: Math.PI * 0.6,
+  startB: -Math.PI * 0.6,
 };
 
 function route(from: Node, to: Node): Node[] {
@@ -96,6 +93,12 @@ interface Role {
   hold: Hold;
   say?: { text: string; color: number };
   visible: boolean;
+}
+
+function lookFor(name: string, generation: number): Look {
+  if (name === 'cashier') return generation % 2 ? LOOKS.cashier2 : LOOKS.cashier;
+  if (name === 'courier') return generation % 2 ? LOOKS.courier2 : LOOKS.courier;
+  return name === 'B' ? LOOKS.second : LOOKS.naomi;
 }
 
 /** People who work for the App, and so die with it. */
@@ -282,14 +285,7 @@ export class Cast {
 
     for (const [name, role] of Object.entries(roles)) {
       let a = this.actors.get(name);
-      const look =
-        name === 'cashier'
-          ? LOOKS.cashier
-          : name === 'courier'
-            ? LOOKS.courier
-            : name === 'B'
-              ? LOOKS.second
-              : LOOKS.naomi;
+      const look = lookFor(name, restarts);
       if (!a) {
         a = { person: new Person(look), node: role.node, path: [], generation: restarts };
         a.person.root.position.copy(NODES[role.node]);
@@ -300,7 +296,7 @@ export class Cast {
       if (STAFF.includes(name) && a.generation !== restarts) {
         if (stepped && !this.reducedMotion) {
           this.ghosts.push({ person: a.person, born: this.now });
-          a.person = new Person(look);
+          a.person = new Person(lookFor(name, restarts));
           this.group.add(a.person.root);
           a.person.root.position.copy(NODES.backroom);
           a.node = 'backroom';
@@ -351,7 +347,8 @@ export class Cast {
 
   tick(t: number, dt: number): void {
     this.now = t;
-    const speed = 6.5;
+    // A brisk but human walk.
+    const speed = 1.7;
     for (const a of this.actors.values()) {
       const root = a.person.root;
       let moving = false;
@@ -371,7 +368,7 @@ export class Cast {
         const f = FACING[a.node];
         if (f !== undefined) this.face(root, f, dt);
       }
-      a.person.update(t, dt, moving);
+      a.person.update(t, dt, moving, speed);
       if (a.bubble)
         a.bubble.position
           .copy(root.position)
@@ -393,7 +390,7 @@ export class Cast {
         .get(f.to)
         ?.person.root.position.clone()
         .add(new THREE.Vector3(0, 2.0, 0.3));
-      const k = Math.min(1, (t - f.start) / 2.2);
+      const k = Math.min(1, (t - f.start) / 3.2);
       if (target) {
         f.obj.position
           .lerpVectors(f.from, target, k * k * (3 - 2 * k))
@@ -416,6 +413,13 @@ export class Cast {
 
   set visible(v: boolean) {
     this.group.visible = v;
+  }
+
+  /** Someone is still walking, falling or flying: the story should wait before its next step. */
+  busy(): boolean {
+    if (this.flying || this.ghosts.length) return true;
+    for (const a of this.actors.values()) if (a.path.length || a.person.settling) return true;
+    return false;
   }
 
   get crashCount(): number {

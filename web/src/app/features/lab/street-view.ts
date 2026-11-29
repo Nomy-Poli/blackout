@@ -15,6 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { UniversesStore } from '../universes/universes-store';
+import { SceneSync } from './scene-sync';
 import type { SceneState, StreetScene, TileVerdict, ViewName } from '../../scene/street-scene';
 
 /** Hosts the Three.js street: the main stage. Loaded lazily; without WebGL the panels below still tell the story. */
@@ -135,6 +136,7 @@ export class StreetView {
   ];
   protected readonly view = signal<ViewName>('shop');
   private readonly store = inject(UniversesStore);
+  private readonly sync = inject(SceneSync);
   protected readonly shownViews = computed(() =>
     this.store.results().length > 0
       ? [...this.views, { id: 'universes' as const, name: 'Universes' }]
@@ -161,6 +163,7 @@ export class StreetView {
           onPickPlace: (place) => this.picked.emit(place),
         });
         this.pushUniverses();
+        this.sync.busy = () => this.scene?.busy() ?? false;
         this.scene.setState(this.state());
         const ro = new ResizeObserver(() => this.scene?.resize());
         ro.observe(el);

@@ -55,6 +55,30 @@ export const LOOKS = {
     cap: 0x2f5fb3,
     height: 1.74,
   },
+  /** After a restart a different person is on duty, so nobody thinks the first one got up again. */
+  cashier2: {
+    skin: 0x9c6b48,
+    hair: 0xd9b26a,
+    hairStyle: 'short',
+    top: 0xdfe8f2,
+    sleeves: 0xdfe8f2,
+    bottom: { kind: 'trousers', color: 0x4a3b2e },
+    shoes: 0x2a1d14,
+    apron: 0x2f9e5b,
+    cap: 0x2f9e5b,
+    height: 1.72,
+  },
+  courier2: {
+    skin: 0xf0c6a0,
+    hair: 0x8a3b1e,
+    hairStyle: 'short',
+    top: 0xb8322e,
+    sleeves: 0xb8322e,
+    bottom: { kind: 'trousers', color: 0x2a2a2e },
+    shoes: 0xe9e4da,
+    cap: 0xb8322e,
+    height: 1.8,
+  },
   cashier: {
     skin: 0xe6b48e,
     hair: 0x3a2a1e,
@@ -93,6 +117,8 @@ export class Person {
   private readonly head = new THREE.Group();
   private readonly props: Record<Exclude<Hold, 'none'>, THREE.Object3D>;
   private fall = 0;
+  /** Advances with distance walked, so feet never slide: one stride per 0.7 m. */
+  private stride = 0;
   private phase = Math.random() * 10;
 
   constructor(readonly look: Look) {
@@ -352,7 +378,8 @@ export class Person {
   }
 
   /** Poses are drawn from scratch each frame; `t` is seconds, `moving` says whether the feet are travelling. */
-  update(t: number, dt: number, moving: boolean): void {
+  update(t: number, dt: number, moving: boolean, speed = 0): void {
+    if (moving) this.stride += (speed * dt * Math.PI) / 0.7;
     const p = moving ? 'walk' : this.pose;
     const r =
       (v: number, k = 10) =>
@@ -360,11 +387,11 @@ export class Person {
         cur + (v - cur) * Math.min(1, dt * k);
     const set = (o: THREE.Object3D, axis: 'x' | 'y' | 'z', v: number, k?: number) =>
       (o.rotation[axis] = r(v, k)(o.rotation[axis]));
-    const w = (t + this.phase) * 9;
+    const w = this.stride;
     let legs = 0;
     let arms = 0;
     let bob = 0;
-    this.fall = Math.max(0, Math.min(1, this.fall + (p === 'collapsed' ? dt * 1.4 : -dt * 3)));
+    this.fall = Math.max(0, Math.min(1, this.fall + (p === 'collapsed' ? dt * 0.85 : -dt * 3)));
     if (p === 'walk') {
       legs = Math.sin(w) * 0.55;
       arms = -Math.sin(w) * 0.45;
@@ -436,6 +463,11 @@ export class Person {
     this.body.position.x = tip * 0.35;
     // Idle breathing.
     if (p === 'idle') this.body.position.y += Math.sin(t * 2 + this.phase) * 0.004;
+  }
+
+  /** Still moving by itself: falling, or getting up. */
+  get settling(): boolean {
+    return this.pose === 'collapsed' ? this.fall < 1 : this.fall > 0;
   }
 
   dispose(): void {
