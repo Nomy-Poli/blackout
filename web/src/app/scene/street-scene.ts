@@ -27,6 +27,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Story } from './story';
 import { Cast } from './cast';
+import { PeopleKit } from './humans';
 import { GRID_Y, UniverseGrid } from './universes';
 import type { TileVerdict } from './universes';
 import type { StoryFrame } from './story';
@@ -141,6 +142,11 @@ export class StreetScene {
     this.build();
     this.story = new Story(this.scene, options.reducedMotion);
     this.cast = new Cast(this.scene, options.reducedMotion);
+    // Realistic characters load in the background; drawn stand-ins act until they arrive.
+    PeopleKit.load(options.baseUrl).then(
+      (kit) => this.cast.useKit(kit),
+      () => undefined,
+    );
     this.grid = new UniverseGrid(this.scene, options.reducedMotion);
     canvas.addEventListener('pointerdown', this.onDown);
     canvas.addEventListener('pointerup', this.onUp);
@@ -307,7 +313,7 @@ export class StreetScene {
       if (k === 1) this.flight = null;
     }
     this.story.tick(t);
-    this.cast.tick(t, Math.min(0.1, t - this.lastFrame));
+    this.cast.tick(t, Math.min(0.25, t - this.lastFrame));
     this.grid.tick(Math.min(0.1, t - this.lastFrame));
     this.lastFrame = t;
     this.controls.target.y = Math.max(0.5, this.controls.target.y);

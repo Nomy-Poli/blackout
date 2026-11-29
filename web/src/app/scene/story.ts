@@ -318,10 +318,16 @@ export class Story {
               unshared(this.mats.gold.clone()),
             ),
             new THREE.Vector3(-6.4, 1.4, -11.9),
-            ATM,
-            2.4,
-            2.6,
+            ATM.clone().setZ(-8.9),
+            3.0,
+            0,
             false,
+            // Out through the shop window, along the pavement in plain view, into the cash machine.
+            [
+              new THREE.Vector3(-6.4, 2.4, -8.6),
+              new THREE.Vector3(-2, 3.4, -6.4),
+              new THREE.Vector3(6, 3.4, -6.4),
+            ],
           );
         }
         break;
@@ -344,14 +350,21 @@ export class Story {
     seconds: number,
     height: number,
     trail: boolean,
+    via: THREE.Vector3[] = [],
   ): void {
     const start = this.now;
     const ghosts: THREE.Mesh[] = [];
     this.root.add(obj);
+    // Through waypoints when given (so the path stays in front of the buildings), else a simple arc.
+    const curve = via.length
+      ? new THREE.CatmullRomCurve3([from, ...via, to], false, 'centripetal')
+      : null;
     const at = (k: number) =>
-      new THREE.Vector3()
-        .lerpVectors(from, to, k)
-        .setY(from.y + (to.y - from.y) * k + Math.sin(Math.PI * k) * height);
+      curve
+        ? curve.getPoint(k * k * (3 - 2 * k))
+        : new THREE.Vector3()
+            .lerpVectors(from, to, k)
+            .setY(from.y + (to.y - from.y) * k + Math.sin(Math.PI * k) * height);
     this.transients.push({
       blocking: true,
       update: (t) => {

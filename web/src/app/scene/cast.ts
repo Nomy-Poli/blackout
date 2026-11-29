@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { LOOKS, Person } from './people';
-import type { Hold, Look, Pose } from './people';
+import { HUMAN_LOOKS } from './humans';
+import type { Human, PeopleKit } from './humans';
+
+/** A drawn stand-in until the realistic characters have loaded, then a realistic one. */
+type Figure = Person | Human;
+type Who = keyof typeof HUMAN_LOOKS;
+import type { Hold, Pose } from './people';
 import type { StoryEvent, StoryFrame } from './story';
 import { disposeObject, drone, label } from './story';
 
@@ -95,14 +101,17 @@ interface Role {
   visible: boolean;
 }
 
-function lookFor(name: string, generation: number): Look {
-  if (name === 'cashier') return generation % 2 ? LOOKS.cashier2 : LOOKS.cashier;
-  if (name === 'courier') return generation % 2 ? LOOKS.courier2 : LOOKS.courier;
-  return name === 'B' ? LOOKS.second : LOOKS.naomi;
+function lookFor(name: string, generation: number): Who {
+  if (name === 'cashier') return generation % 2 ? 'cashier2' : 'cashier';
+  if (name === 'courier') return generation % 2 ? 'courier2' : 'courier';
+  return name === 'B' ? 'second' : 'naomi';
 }
 
 /** People who work for the App, and so die with it. */
 const STAFF = ['cashier', 'courier'];
+
+/** Seconds the collapsed worker stays on the floor after the new one arrives. */
+const GHOST_STAYS = 6;
 
 const COLOR = { green: 0x45e08a, red: 0xff4d5e, orange: 0xffa24b, grey: 0xc8d2e4, gold: 0xffc86b };
 
@@ -250,7 +259,7 @@ export function blocking(
 }
 
 interface Actor {
-  person: Person;
+  person: Figure;
   node: Node;
   path: THREE.Vector3[];
   bubble?: THREE.Sprite;
@@ -261,7 +270,9 @@ interface Actor {
 export class Cast {
   private readonly group = new THREE.Group();
   private readonly actors = new Map<string, Actor>();
-  private readonly ghosts: { person: Person; born: number }[] = [];
+  private readonly ghosts: { person: Figure; born: number }[] = [];
+  private kit?: PeopleKit;
+  private last?: StoryFrame;
   private flying: { obj: THREE.Object3D; from: THREE.Vector3; to: string; start: number } | null =
     null;
   private lastSeq = -2;
@@ -276,6 +287,7 @@ export class Cast {
   }
 
   set(frame: StoryFrame): void {
+    this.last = frame;
     const events = frame.history ?? [];
     const stepped = frame.seq === this.lastSeq + 1;
     this.lastSeq = frame.seq;
@@ -287,7 +299,7 @@ export class Cast {
       let a = this.actors.get(name);
       const look = lookFor(name, restarts);
       if (!a) {
-        a = { person: new Person(look), node: role.node, path: [], generation: restarts };
+        a = { person: this.figure(look), node: role.node, path: [], generation: restarts };
         a.person.root.position.copy(NODES[role.node]);
         this.group.add(a.person.root);
         this.actors.set(name, a);
@@ -296,7 +308,7 @@ export class Cast {
       if (STAFF.includes(name) && a.generation !== restarts) {
         if (stepped && !this.reducedMotion) {
           this.ghosts.push({ person: a.person, born: this.now });
-          a.person = new Person(lookFor(name, restarts));
+          a.person = this.figure(lookFor(name, restarts));
           this.group.add(a.person.root);
           a.person.root.position.copy(NODES.backroom);
           a.node = 'backroom';
@@ -336,7 +348,7 @@ export class Cast {
       this.clearFlight();
       const obj = drone();
       this.group.add(obj);
-      this.flying = { obj, from: new THREE.Vector3(-10.5, 14.5, -11), to: who, start: this.now };
+      this.flying = { obj, from: new THREE.Vector3(-10.5, 4.6, -8.2), to: who, start: this.now };
     }
     if (!stepped) {
       this.clearFlight();
@@ -347,9 +359,9 @@ export class Cast {
 
   tick(t: number, dt: number): void {
     this.now = t;
-    // A brisk but human walk.
-    const speed = 1.7;
     for (const a of this.actors.values()) {
+      // A brisk but human walk; worried customers jog to the cash machine.
+      const speed = a.node === 'atm' || a.node === 'atmB' ? 3.2 : 1.7;
       const root = a.person.root;
       let moving = false;
       if (a.path.length) {
@@ -378,8 +390,8 @@ export class Cast {
       const g = this.ghosts[i];
       g.person.update(t, dt, false);
       const age = t - g.born;
-      g.person.setOpacity(Math.max(0, 1 - Math.max(0, age - 1.2) / 1.2));
-      if (age > 2.4) {
+      g.person.setOpacity(Math.max(0, 1 - Math.max(0, age - GHOST_STAYS) / 1.5));
+      if (age > GHOST_STAYS + 1.5) {
         this.drop(g.person);
         this.ghosts.splice(i, 1);
       }
@@ -392,9 +404,12 @@ export class Cast {
         .add(new THREE.Vector3(0, 2.0, 0.3));
       const k = Math.min(1, (t - f.start) / 3.2);
       if (target) {
-        f.obj.position
-          .lerpVectors(f.from, target, k * k * (3 - 2 * k))
-          .add(new THREE.Vector3(0, Math.sin(Math.PI * k) * 3, 0));
+        const e = k * k * (3 - 2 * k);
+        const control = f.from
+          .clone()
+          .lerp(target, 0.5)
+          .add(new THREE.Vector3(0, 3.2, 3));
+        f.obj.position.copy(new THREE.QuadraticBezierCurve3(f.from, control, target).getPoint(e));
         f.obj.rotation.y += dt * 4;
       }
       if (k >= 1) this.clearFlight();
@@ -417,7 +432,8 @@ export class Cast {
 
   /** Someone is still walking, falling or flying: the story should wait before its next step. */
   busy(): boolean {
-    if (this.flying || this.ghosts.length) return true;
+    // The body left on the floor is scenery, not something to wait for.
+    if (this.flying) return true;
     for (const a of this.actors.values()) if (a.path.length || a.person.settling) return true;
     return false;
   }
@@ -453,7 +469,36 @@ export class Cast {
     this.flying = null;
   }
 
-  private drop(p: Person): void {
+  /** Swaps every stand-in for a realistic character, keeping where each one is. */
+  useKit(kit: PeopleKit): void {
+    this.kit = kit;
+    for (const a of this.actors.values()) {
+      const at = a.person.root.position.clone();
+      const turn = a.person.root.rotation.y;
+      const fresh = this.figure(this.lookOf(a));
+      fresh.root.position.copy(at);
+      fresh.root.rotation.y = turn;
+      this.drop(a.person);
+      a.person = fresh;
+      this.group.add(fresh.root);
+    }
+    for (const g of this.ghosts.splice(0)) this.drop(g.person);
+    if (this.last) {
+      this.lastSeq = this.last.seq - 2;
+      this.set(this.last);
+    }
+  }
+
+  private lookOf(a: Actor): Who {
+    for (const [name, x] of this.actors) if (x === a) return lookFor(name, a.generation);
+    return 'naomi';
+  }
+
+  private figure(who: Who): Figure {
+    return this.kit ? this.kit.create(HUMAN_LOOKS[who]) : new Person(LOOKS[who]);
+  }
+
+  private drop(p: Figure): void {
     p.root.removeFromParent();
     p.dispose();
   }
