@@ -1,11 +1,7 @@
 import * as THREE from 'three';
 import { LOOKS, Person } from './people';
-import { HUMAN_LOOKS } from './humans';
-import type { Human, PeopleKit } from './humans';
 
-/** A drawn stand-in until the realistic characters have loaded, then a realistic one. */
-type Figure = Person | Human;
-type Who = keyof typeof HUMAN_LOOKS;
+type Who = keyof typeof LOOKS;
 import type { Hold, Pose } from './people';
 import type { StoryEvent, StoryFrame } from './story';
 import { disposeObject, drone, label } from './story';
@@ -259,7 +255,7 @@ export function blocking(
 }
 
 interface Actor {
-  person: Figure;
+  person: Person;
   node: Node;
   path: THREE.Vector3[];
   bubble?: THREE.Sprite;
@@ -270,9 +266,7 @@ interface Actor {
 export class Cast {
   private readonly group = new THREE.Group();
   private readonly actors = new Map<string, Actor>();
-  private readonly ghosts: { person: Figure; born: number }[] = [];
-  private kit?: PeopleKit;
-  private last?: StoryFrame;
+  private readonly ghosts: { person: Person; born: number }[] = [];
   private flying: { obj: THREE.Object3D; from: THREE.Vector3; to: string; start: number } | null =
     null;
   private lastSeq = -2;
@@ -287,7 +281,6 @@ export class Cast {
   }
 
   set(frame: StoryFrame): void {
-    this.last = frame;
     const events = frame.history ?? [];
     const stepped = frame.seq === this.lastSeq + 1;
     this.lastSeq = frame.seq;
@@ -469,36 +462,11 @@ export class Cast {
     this.flying = null;
   }
 
-  /** Swaps every stand-in for a realistic character, keeping where each one is. */
-  useKit(kit: PeopleKit): void {
-    this.kit = kit;
-    for (const a of this.actors.values()) {
-      const at = a.person.root.position.clone();
-      const turn = a.person.root.rotation.y;
-      const fresh = this.figure(this.lookOf(a));
-      fresh.root.position.copy(at);
-      fresh.root.rotation.y = turn;
-      this.drop(a.person);
-      a.person = fresh;
-      this.group.add(fresh.root);
-    }
-    for (const g of this.ghosts.splice(0)) this.drop(g.person);
-    if (this.last) {
-      this.lastSeq = this.last.seq - 2;
-      this.set(this.last);
-    }
+  private figure(who: Who): Person {
+    return new Person(LOOKS[who]);
   }
 
-  private lookOf(a: Actor): Who {
-    for (const [name, x] of this.actors) if (x === a) return lookFor(name, a.generation);
-    return 'naomi';
-  }
-
-  private figure(who: Who): Figure {
-    return this.kit ? this.kit.create(HUMAN_LOOKS[who]) : new Person(LOOKS[who]);
-  }
-
-  private drop(p: Figure): void {
+  private drop(p: Person): void {
     p.root.removeFromParent();
     p.dispose();
   }
