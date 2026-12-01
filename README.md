@@ -134,8 +134,7 @@ and idempotency-key patterns.
 
 ## Built with AI
 
-This project was built with the help of Claude (Anthropic), an AI assistant. Design decisions, review and testing were
-done together; every claim on this page is backed by a test or a measurement in the repository.
+Built with the help of Claude (Anthropic). Every claim on this page is backed by a test or a measurement in the repository.
 
 ## License
 
