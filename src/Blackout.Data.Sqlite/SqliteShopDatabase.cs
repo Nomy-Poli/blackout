@@ -32,7 +32,11 @@ public sealed class SqliteShopDatabase : IShopDatabase
     private static readonly Lazy<byte[]> EmptySchema = new(BuildEmptySchema);
     private static int _counter;
 
-    private readonly string _path = NewPath();
+    // Microsoft.Data.Sqlite keeps a small record for every connection string it has seen, so a fresh file
+    // name per universe grew memory by about 700 bytes per run. Names of finished universes are reused.
+    private static readonly System.Collections.Concurrent.ConcurrentBag<string> FreePaths = [];
+
+    private readonly string _path = FreePaths.TryTake(out var reused) ? reused : NewPath();
     private readonly List<(SqliteShopDbContext Context, SqliteConnection Connection)> _open = [];
 
     public SqliteShopDatabase() => File.WriteAllBytes(_path, EmptySchema.Value);
@@ -73,6 +77,7 @@ public sealed class SqliteShopDatabase : IShopDatabase
         PowerLoss();
         File.Delete(_path);
         File.Delete(_path + "-journal");
+        FreePaths.Add(_path);
     }
 
     private static string NewPath() =>

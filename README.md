@@ -113,6 +113,9 @@ dotnet test --solution Blackout.slnx -c Release       # engine: verdicts, determ
 cd web && npx playwright test                         # browser: lab, universes, sharing, accessibility, phone
 ```
 
+CI runs the engine tests and builds the site on every push. GitHub's runners have no GPU, so the browser suite runs
+there only when started by hand; it is meant for a machine with a graphics card.
+
 ## Project layout
 
 ```

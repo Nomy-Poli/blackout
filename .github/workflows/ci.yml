@@ -60,10 +60,11 @@ jobs:
         with:
           path: artifacts/site/blackout
 
-  # Runners have no GPU, so the 3D street renders in software and these tests are slow.
-  # They run alongside the deployment instead of holding it up; locally they run on a real GPU.
+  # Runners have no GPU: the 3D street renders at about 2 fps in software, and tests that wait for it time out.
+  # The browser suite runs on a real GPU locally (see README); here it runs only when started by hand.
   e2e:
     name: Browser tests
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
