@@ -23,17 +23,18 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      # The solution includes the WebAssembly host, so even restoring it needs the workload.
+      - name: Install WebAssembly tools
+        run: dotnet workload install wasm-tools
       - name: Format
         run: dotnet format Blackout.slnx --verify-no-changes --exclude spikes
       - name: Test
         run: dotnet test --solution Blackout.slnx -c Release
 
   site:
-    name: Site and browser tests
+    name: Build the site
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      PW_CHANNEL: chromium
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -54,17 +55,43 @@ jobs:
         run: npx prettier --check "src/**/*.{ts,html,css}" "e2e/*.ts"
       - name: Build the site (fails on local paths or over the size ceiling)
         run: node scripts/build-site.mjs
-      - name: Build the CLI (the browser is compared against it)
-        run: dotnet build src/Blackout.Cli -c Release
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: artifacts/site/blackout
+
+  # Runners have no GPU, so the 3D street renders in software and these tests are slow.
+  # They run alongside the deployment instead of holding it up; locally they run on a real GPU.
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PW_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install WebAssembly tools
+        run: dotnet workload install wasm-tools
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Build the site and the CLI
+        run: |
+          node scripts/build-site.mjs
+          dotnet build src/Blackout.Cli -c Release
       - name: Browser tests
         working-directory: web
         run: |
           npx playwright install --with-deps chromium
           npx playwright test
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        if: github.ref == 'refs/heads/main'
-        with:
-          path: artifacts/site/blackout
 
   deploy:
     name: Deploy to GitHub Pages

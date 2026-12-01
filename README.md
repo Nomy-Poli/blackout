@@ -2,7 +2,7 @@
 
 **What if your server died right here?**
 
-![Every universe turns green after "Fix it"](docs/img/fix-it.gif)
+![A customer pays, the power goes out, and the money is gone](docs/img/blackout-story.gif)
 
 **[▶ Live demo](https://nomy-poli.github.io/blackout/)** · runs entirely in your browser · no sign-up, no install
 
@@ -27,6 +27,12 @@ or, sometimes, stay red.
 | ![The verdict](docs/img/readme-verdict.png) | ![The inspector](docs/img/readme-inspector.png) |
 
 ## How it works
+
+![Every crash point in every scenario: red without protection, green after "Fix it"](docs/img/fix-it.gif)
+
+Each small city is one universe: the same order, with the power cut at a different point. Red means money or stock
+went wrong, orange means a customer would notice, green means every rule held. "Fix it" switches the protections on
+and reruns all of them.
 
 ```mermaid
 flowchart LR
