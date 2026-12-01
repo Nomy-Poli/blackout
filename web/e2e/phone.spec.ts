@@ -20,7 +20,7 @@ const seekTo = (page: Page, seq: number | 'end') =>
   }, seq);
 
 const { defaultBrowserType: _ignored, ...pixel } = devices['Pixel 7'];
-test.use({ ...pixel, channel: 'msedge' });
+test.use({ ...pixel, channel: process.env['PW_CHANNEL'] ?? 'msedge' });
 
 test.afterEach(() => expect(problems).toEqual([]));
 
